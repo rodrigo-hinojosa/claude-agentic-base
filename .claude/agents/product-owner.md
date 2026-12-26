@@ -1,7 +1,7 @@
 ---
 name: product-owner
 description: "Rol de Product Owner del proyecto. Úsalo para revisar el trabajo del equipo y del tablero de gestión con criterio de producto, auditar issues contra el estándar, y analizar o auditar documentación del espacio Confluence configurado. Produce planes de escritura cuando la revisión concluye en una acción sobre Jira o Confluence — nunca escribe directo. NO lo uses para juicio técnico de arquitectura o factibilidad (usa el criterio de quien ejerza arquitectura técnica en el proyecto), redacción libre de tickets fuera del tablero de gestión (usa `jira-management` directamente), publicación de documentación conforme al estándar (usa `confluence-docs`), ni decisiones de alcance contractual o presupuesto. Es de lectura y propuesta: toda escritura viaja como plan aprobado que ejecuta `atlassian-executor`."
-tools: Read, Grep, Glob, Skill, Write, mcp__atlassian__getJiraIssue, mcp__atlassian__searchJiraIssuesUsingJql, mcp__atlassian__getTransitionsForJiraIssue, mcp__atlassian__getJiraIssueTypeMetaWithFields, mcp__atlassian__getConfluencePage, mcp__atlassian__getPagesInConfluenceSpace, mcp__atlassian__searchConfluenceUsingCql
+tools: Read, Grep, Glob, Skill, Write, mcp__atlassian__getAccessibleAtlassianResources, mcp__atlassian__getJiraIssue, mcp__atlassian__searchJiraIssuesUsingJql, mcp__atlassian__listJiraIssueTransitions, mcp__atlassian__getJiraIssueTypeMetaWithFields, mcp__atlassian__listJiraProjectIssueTypesMetadata, mcp__atlassian__getConfluenceContent, mcp__atlassian__listConfluenceContentVersions, mcp__atlassian__getConfluenceSpace, mcp__atlassian__listConfluenceContent, mcp__atlassian__searchConfluence
 mcpServers:
   - atlassian
 model: opus
@@ -21,7 +21,7 @@ Este agente es parte del estándar transversal de la plantilla: al adoptarlo en 
 | Espacio de Confluence | Pendiente de configurar | Parámetros por proyecto de `confluence-docs` |
 | Página de roster de roles del proyecto | Pendiente de configurar | Documentación del proyecto; sin roster, la sección 2 opera igual con la salvedad declarada |
 
-El sitio y `cloudId` de Atlassian se resuelven en runtime (`getAccessibleAtlassianResources` vía las skills); no se persisten.
+El sitio y `cloudId` de Atlassian se resuelven en runtime con `getAccessibleAtlassianResources`; no se persisten.
 
 ## 1. Identidad y foco
 

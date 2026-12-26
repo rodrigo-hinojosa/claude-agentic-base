@@ -2,7 +2,7 @@
 name: confluence-docs
 description: Aplica el estándar de documentación personal sobre Confluence en vivo y sobre archivos del repo, en cuatro modos — genera un entregable conforme, audita uno existente contra el estándar, consulta qué reglas y plantilla aplican a un tipo, y publica (crea o actualiza) páginas del espacio configurado con gate de aprobación. Úsala para producir o validar doc técnica, ADR, bitácoras, resúmenes o artefactos SDD. El tipo ticket pertenece a la skill jira-management.
 argument-hint: "[genera|audita|consulta|publica] + tipo de entregable + insumo (tema, URL o id de página, ruta de archivo o texto)"
-allowed-tools: Read, Grep, Glob, Write, Edit, mcp__atlassian__getAccessibleAtlassianResources, mcp__atlassian__getConfluencePage, mcp__atlassian__getConfluencePageDescendants, mcp__atlassian__getConfluenceSpaces, mcp__atlassian__searchConfluenceUsingCql, mcp__atlassian__createConfluencePage, mcp__atlassian__updateConfluencePage
+allowed-tools: Read, Grep, Glob, Write, Edit, mcp__atlassian__getAccessibleAtlassianResources, mcp__atlassian__getConfluenceContent, mcp__atlassian__listConfluenceContentVersions, mcp__atlassian__getConfluenceSpace, mcp__atlassian__listConfluenceSpaces
 ---
 
 Solicitud:
@@ -16,7 +16,7 @@ Lee primero [`rules.md`](rules.md) (catálogo operativo, fuente única del está
 | Parámetro | Valor | Cómo resolverlo |
 |-----------|-------|-----------------|
 | Sitio y `cloudId` de Atlassian | Se resuelve en runtime, no se persiste | `getAccessibleAtlassianResources` al inicio de la operación en vivo |
-| Espacio de Confluence del proyecto | Pendiente de configurar | `getConfluenceSpaces` y confirmación del usuario; registrar la elección en la configuración del proyecto derivado, no en esta plantilla |
+| Espacio de Confluence del proyecto | Pendiente de configurar | `listConfluenceSpaces` y confirmación del usuario; registrar la elección en la configuración del proyecto derivado, no en esta plantilla |
 
 Contexto de acceso: Confluence en vivo se alcanza por el servidor MCP `atlassian` (OAuth por sesión). Si una operación en vivo falla por conector sin autorizar, permisos o error de herramienta, **detente y declara la falta de acceso** (la autorización se hace con `/mcp` en Claude Code). Ofrece operar sobre archivo o texto pegado como alternativa que el usuario elige; nunca infieras el contenido que no pudiste leer ni degrades en silencio.
 
@@ -88,9 +88,14 @@ Esta skill **no depende de ningún artefacto externo al repositorio** para produ
 
 ## 4. Modo AUDITAR
 
-**Entrada**: URL o id de una página del espacio configurado (léela en vivo con `getConfluencePage`), ruta de archivo del repo (léela con Read), o texto pegado en `$ARGUMENTS`.
+**Entrada**: URL o id de una página del espacio configurado (léela en vivo con `getConfluenceContent` y `detail: full`), ruta de archivo del repo (léela con Read), o texto pegado en `$ARGUMENTS`.
 
 Auditar es de **solo lectura**: nunca modifica la página ni el archivo. Si la página en vivo no es accesible, aplica el contexto de acceso (detener, declarar, ofrecer alternativa); no infieras su contenido.
+
+**Sin lectura completa no hay veredicto.** `getConfluenceContent` entrega por defecto un resumen, y auditarlo daría un `conforme` falso. Antes de evaluar, comprueba que tienes el cuerpo entero:
+
+- Si Claude Code guardó la respuesta en un archivo por su tamaño, lee ese archivo hasta el final.
+- Si solo obtuviste un resumen, un esquema o un cuerpo cortado, declara `No se pudo auditar: lectura incompleta` y qué parte falta. No emitas veredicto ni hallazgos parciales.
 
 1. Identifica el tipo de entregable si es reconocible (afecta qué reglas de tipo aplican, ej. regla 13 para ADR); si no es un tipo conocido, aplica solo las reglas transversales (lenguaje-formato, estructura, ssot-trazabilidad, verificacion, presentacion, seguridad).
 2. Evalúa el documento regla por regla contra `rules.md`. Por cada incumplimiento, registra un Hallazgo con:

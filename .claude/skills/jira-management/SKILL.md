@@ -2,7 +2,7 @@
 name: jira-management
 description: Administra el tablero Jira del proyecto en seis modos — redactar un ticket de gestión con plantilla estándar, crear y mover issues con gate de aprobación y resolución en vivo de campos y transiciones, editar campos de issues existentes con gate por operación, auditar issues indicados contra el estándar, y consultar el trabajo por estado o por label sin devolver vacíos falsos. Úsala para escribir, crear, mover, editar o consultar tickets del tablero del proyecto. Requiere configurar los parámetros por proyecto en su primera adopción.
 argument-hint: "[redacta|crea|mueve|edita|audita|consulta] + insumo (descripción del trabajo, clave de issue, estado destino, campo y valor, o label)"
-allowed-tools: Read, Grep, Glob, mcp__atlassian__getAccessibleAtlassianResources, mcp__atlassian__getVisibleJiraProjects, mcp__atlassian__getJiraProjectIssueTypesMetadata, mcp__atlassian__getJiraIssue, mcp__atlassian__searchJiraIssuesUsingJql, mcp__atlassian__getJiraIssueTypeMetaWithFields, mcp__atlassian__getTransitionsForJiraIssue, mcp__atlassian__createJiraIssue, mcp__atlassian__transitionJiraIssue, mcp__atlassian__editJiraIssue
+allowed-tools: Read, Grep, Glob, mcp__atlassian__getAccessibleAtlassianResources, mcp__atlassian__listJiraProjects, mcp__atlassian__listJiraProjectIssueTypesMetadata, mcp__atlassian__getJiraIssue, mcp__atlassian__searchJiraIssuesUsingJql, mcp__atlassian__getJiraIssueTypeMetaWithFields, mcp__atlassian__listJiraIssueTransitions, mcp__atlassian__listJiraIssueChangelogs
 ---
 
 Solicitud:
@@ -16,9 +16,9 @@ Lee primero la sección **Parámetros por proyecto**: esta skill es una plantill
 | Parámetro | Valor | Cómo resolverlo |
 |-----------|-------|-----------------|
 | Sitio y `cloudId` de Atlassian | Se resuelve en runtime, no se persiste | `getAccessibleAtlassianResources` al inicio de la operación en vivo |
-| Proyecto Jira (clave e id) | Pendiente de configurar | `getVisibleJiraProjects` y confirmación del usuario |
-| Tipo de issue gestionado (nombre e **id**) | Pendiente de configurar | `getJiraProjectIssueTypesMetadata` sobre el proyecto elegido; fijar siempre por id, no por nombre |
-| Estados del workflow (nombre e **id** de cada uno) | Pendiente de configurar | `getTransitionsForJiraIssue` sobre un issue del tipo gestionado, más partición por estado (ver `references/jql-traps.md`) |
+| Proyecto Jira (clave e id) | Pendiente de configurar | `listJiraProjects` y confirmación del usuario |
+| Tipo de issue gestionado (nombre e **id**) | Pendiente de configurar | `listJiraProjectIssueTypesMetadata` sobre el proyecto elegido; fijar siempre por id, no por nombre |
+| Estados del workflow (nombre e **id** de cada uno) | Pendiente de configurar | `listJiraIssueTransitions` sobre un issue del tipo gestionado, más partición por estado (ver `references/jql-traps.md`) |
 | Label de gestión (si el proyecto la usa) | Pendiente de configurar | Decisión del proyecto; si se define, toda creación de esta skill la agrega |
 | Campos obligatorios de creación | Se resuelven en vivo | `getJiraIssueTypeMetaWithFields` en cada creación; la configuración del proyecto puede cambiar |
 | Assignee (si el tablero lo exige) | Pendiente de configurar | Preguntar al usuario o al catálogo del proyecto; esta skill no mantiene directorio propio |
@@ -81,7 +81,7 @@ Crea un issue real del tipo gestionado. Solo tras aprobación explícita.
 Mueve un issue del tipo gestionado por su workflow. Solo tras aprobación explícita.
 
 1. **Acota al tipo gestionado**: verifica con `getJiraIssue` que el issue es del tipo configurado. Si es otro tipo, declara que mover está acotado y no lo hagas.
-2. **Resuelve las transiciones en vivo** con `getTransitionsForJiraIssue`: no memorices identificadores. Ofrece solo las transiciones válidas desde el estado actual. La autoridad es la resolución en vivo, no el catálogo del proyecto.
+2. **Resuelve las transiciones en vivo** con `listJiraIssueTransitions`: no memorices identificadores. Ofrece solo las transiciones válidas desde el estado actual. La autoridad es la resolución en vivo, no el catálogo del proyecto.
 3. **Muestra el gate**: estado actual, estado destino y la transición que usará.
 4. **Espera aprobación explícita**. Sin aprobación, el estado no cambia.
 5. Ejecuta con `transitionJiraIssue`. El resultado es **autoridad** sobre el éxito real: si falla (p. ej. una transición condicional que no cumple su condición), repórtalo; no asumas que quedó movido.
@@ -90,7 +90,7 @@ Mueve un issue del tipo gestionado por su workflow. Solo tras aprobación explí
 
 Evalúa los issues que el usuario **indique explícitamente** contra el estándar del tablero del proyecto. El barrido masivo —por label o del tablero completo— está fuera de alcance.
 
-1. Lee cada issue con `getJiraIssue`.
+1. Lee cada issue con `getJiraIssue` y `view: full`. La vista por defecto es reducida, y auditarla daría un `conforme` falso. Si Claude Code guardó la respuesta en un archivo por su tamaño, léelo entero. Si la lectura quedó incompleta, decláralo y no emitas veredicto.
 2. Por cada desvío, registra un Hallazgo: **Regla/convención** incumplida, **Ubicación** (campo o sección), **Severidad**, **Corrección sugerida** concreta.
 3. Desvíos típicos: descripción que replica el título; falta de una de las cinco secciones o secciones fuera de orden; "Próximos pasos" que no es checklist; ausencia de labels (el issue queda invisible a toda agrupación); título con prefijo de clave; criterios de aceptación o estimación contrarios a la práctica documentada del tablero.
 4. Si el issue **no es del tipo gestionado**, audítalo contra el estándar transversal aplicable y **declara que su tipo está fuera del alcance gestionado** por esta skill.
@@ -119,11 +119,13 @@ Reporta el trabajo del tablero. Lee antes [`references/jql-traps.md`](references
 1. **Resuelve el estado desde el catálogo de estados del proyecto** (parámetro configurado), no desde el nombre que escribió quien pregunta ni desde el que devolvió una lectura previa. **Consulta por `id`**: `project = <CLAVE> AND status = <id>`. Es la única forma que no depende de acertar el nombre.
 2. **Si el estado no está en ese catálogo, no lo consultes a ciegas**: declara que no está resuelto, explica por qué un cero sería ambiguo, y ofrece una alternativa (listar los estados en uso, o consultar por categoría con sus trampas declaradas).
 3. **Agrupa por label** con `project = <CLAVE> AND labels = <label>` cuando el proyecto use labels como agrupador.
+4. **Recorre todas las páginas** antes de contar: repite la consulta con el `nextPageToken` recibido hasta que la respuesta no traiga otro. Si no llegaste a la última, declara el resultado como parcial.
 
 ### 6.2 Al reportar
 
-4. **Declara siempre la consulta exacta que ejecutaste.** No es adorno: es lo que permite a quien lee detectar un vacío falso sin repetir el trabajo.
-5. **Cuenta los cancelados por separado de los realizados**; nunca los agrupes como completados. Ver `TR-02`.
+5. **Declara siempre la consulta exacta que ejecutaste.** No es adorno: es lo que permite a quien lee detectar un vacío falso sin repetir el trabajo.
+6. **Cuenta los cancelados por separado de los realizados**; nunca los agrupes como completados. Ver `TR-02`.
+7. **Un recuento aproximado se declara como tal.** Si el número viene del modo de recuento de la búsqueda (`searchResultMode`) y no de los issues recorridos, escribe "aproximado" junto a la cifra.
 
 ### 6.3 Cuando el resultado es cero
 
@@ -135,7 +137,7 @@ Reporta el trabajo del tablero. Lee antes [`references/jql-traps.md`](references
 | **Consulta no resuelta** | "La consulta no pudo resolverse: `<motivo>`". **Nunca** se reporta como ausencia |
 | **No distinguible** | Se declara la ambigüedad y qué haría falta para resolverla. **No se elige la lectura optimista** |
 
-6. **Verificación cruzada**: si un cero **contradice** lo que el catálogo del proyecto dice del tablero, verifica por una segunda vía antes de reportar y declara ambos resultados. No es doble consulta general: aplica solo cuando hay contradicción visible.
+8. **Verificación cruzada**: si un cero **contradice** lo que el catálogo del proyecto dice del tablero, verifica por una segunda vía antes de reportar y declara ambos resultados. No es doble consulta general: aplica solo cuando hay contradicción visible.
 
 ## 7. Modo EDITAR (escritura sobre issues existentes, con gate)
 
@@ -181,7 +183,7 @@ Cambia campos de un issue que ya existe. Solo tras aprobación explícita, **una
 
 - **Least privilege**: la skill declara lectura, `createJiraIssue`, `transitionJiraIssue` y `editJiraIssue`. **No borra issues**: ninguna herramienta de borrado está declarada, y eso no cambia. Si se pide borrar, declara que está fuera de alcance y no lo hagas.
 - **Escritura solo con gate**: crear, mover y editar muestran antes lo exacto que harán y esperan aprobación explícita. Sin aprobación, el tablero queda intacto. **En editar el gate es por operación**: ver §7.
-- **Resolución en vivo**: campos de creación (`getJiraIssueTypeMetaWithFields`) y transiciones (`getTransitionsForJiraIssue`) se resuelven en el momento, no de memoria; la configuración del proyecto puede cambiar.
+- **Resolución en vivo**: campos de creación (`getJiraIssueTypeMetaWithFields`) y transiciones (`listJiraIssueTransitions`) se resuelven en el momento, no de memoria; la configuración del proyecto puede cambiar.
 - **Acceso en vivo**: ante fallo de acceso, detente, declara la falta de acceso y ofrece redactar sobre texto pegado; nunca degradar en silencio.
 - **Nunca** proponer `git push`/`merge` sin confirmación explícita.
 - Nunca emitas secretos ni datos personales en ninguna salida. Sin emojis, en ningún modo.

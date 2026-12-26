@@ -16,7 +16,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Verificar en la raíz del repo: rama `005-atlassian-mcp-v2` activa, árbol limpio, Claude Code 2.1.352 o posterior, `python3` disponible, y línea base de 58 menciones con el comando de `specs/005-atlassian-mcp-v2/quickstart.md` §2
+- [X] T001 Verificar en la raíz del repo: rama `005-atlassian-mcp-v2` activa, árbol limpio, Claude Code 2.1.352 o posterior, `python3` disponible, y línea base de 58 menciones con el comando de `specs/005-atlassian-mcp-v2/quickstart.md` §2
 
 ---
 
@@ -24,14 +24,14 @@
 
 **Bloquea a las cinco historias.** T002 decide si la feature continúa: si falta una herramienta declarada, se detiene todo y la decisión vuelve al dueño.
 
-- [ ] T002 **(dueño)** Registrar y autorizar la conexión `atlassian-v2-probe` con los comandos de `specs/005-atlassian-mcp-v2/quickstart.md` §1, y contrastar el catálogo en vivo con la matriz de `contracts/operations.md`. Esperado: estado `connected`, 19 esperadas y ninguna faltante
-- [ ] T003 Crear `specs/005-atlassian-mcp-v2/evidence.md` con una sección por fase y el resultado de T002: fecha, recuento cargado y faltantes. Fijar ahí el formato de registro según `data-model.md`, `Evidencia de validación.esperado y observado`, `Evidencia de validación.prueba` y `Evidencia de validación.fecha`
-- [ ] T004 Crear `.claude/scripts/check-atlassian-tools.py` con los modos estático y `--live`, los controles y los códigos de salida de `contracts/connection-and-permissions.md` §Verificador. Valida `data-model.md`, `Herramienta declarada.nombre`, `Herramienta declarada.clase` y `Herramienta declarada.declarada_en`. Incluye las equivalencias de `contracts/operations.md` para indicar el reemplazo de cada nombre retirado (D13)
-- [ ] T005 Probar `.claude/scripts/check-atlassian-tools.py` en el scratchpad con archivos sintéticos: un ejecutor genérico declarado, una escritura en `allowed-tools`, un nombre retirado y una regla de permisos ausente deben dar código 1. Un servidor sin conexión debe dar código 2. Una copia conforme debe dar código 0
-- [ ] T006 [P] Reemplazar la conexión de `.mcp.json` por la de `contracts/connection-and-permissions.md` §Conexión, conservando el alias `atlassian` (FR-001)
-- [ ] T007 [P] Agregar a `.claude/settings.json` las reglas `ask` y `deny` de `contracts/connection-and-permissions.md` §Permisos, sin quitar las existentes (FR-012, FR-015, D2, D3)
-- [ ] T008 **(dueño)** Autorizar el servidor `atlassian` de `.mcp.json` en una sesión nueva y deshacer `atlassian-v2-probe` con los comandos de `quickstart.md` §1. Comprobar que `--live` se conecta y que ninguna herramienta vetada figura en la sesión
-- [ ] T009 Correr el verificador en modo estático. Esperado: conexión y permisos conformes, y solo fallas de skills y agentes sin migrar. Registrar en `specs/005-atlassian-mcp-v2/evidence.md` y commitear con `feat: conectar la base a Atlassian MCP v2 con permisos acotados`
+- [X] T002 **(dueño)** Registrar y autorizar la conexión `atlassian-v2-probe` con los comandos de `specs/005-atlassian-mcp-v2/quickstart.md` §1, y contrastar el catálogo en vivo con la matriz de `contracts/operations.md`. Esperado: estado `connected`, 19 esperadas y ninguna faltante
+- [X] T003 Crear `specs/005-atlassian-mcp-v2/evidence.md` con una sección por fase y el resultado de T002: fecha, recuento cargado y faltantes. Fijar ahí el formato de registro según `data-model.md`, `Evidencia de validación.esperado y observado`, `Evidencia de validación.prueba` y `Evidencia de validación.fecha`
+- [X] T004 Crear `.claude/scripts/check-atlassian-tools.py` con los modos estático y `--live`, los controles y los códigos de salida de `contracts/connection-and-permissions.md` §Verificador. Valida `data-model.md`, `Herramienta declarada.nombre`, `Herramienta declarada.clase` y `Herramienta declarada.declarada_en`. Incluye las equivalencias de `contracts/operations.md` para indicar el reemplazo de cada nombre retirado (D13)
+- [X] T005 Probar `.claude/scripts/check-atlassian-tools.py` en el scratchpad con archivos sintéticos: un ejecutor genérico declarado, una escritura en `allowed-tools`, un nombre retirado y una regla de permisos ausente deben dar código 1. Un servidor sin conexión debe dar código 2. Una copia conforme debe dar código 0
+- [X] T006 [P] Reemplazar la conexión de `.mcp.json` por la de `contracts/connection-and-permissions.md` §Conexión, conservando el alias `atlassian` (FR-001)
+- [X] T007 [P] Agregar a `.claude/settings.json` las reglas `ask` y `deny` de `contracts/connection-and-permissions.md` §Permisos, sin quitar las existentes (FR-012, FR-015, D2, D3)
+- [X] T008 **(dueño)** Autorizar el servidor `atlassian` de `.mcp.json` en una sesión nueva y deshacer `atlassian-v2-probe` con los comandos de `quickstart.md` §1. Comprobar que `--live` se conecta y que ninguna herramienta vetada figura en la sesión
+- [X] T009 Correr el verificador en modo estático. Esperado: conexión y permisos conformes, y solo fallas de skills y agentes sin migrar. Registrar en `specs/005-atlassian-mcp-v2/evidence.md` y commitear con `feat: conectar la base a Atlassian MCP v2 con permisos acotados`
 
 **Checkpoint**: conexión autorizada, catálogo comprobado y bloqueos activos. Detenerse y reportar.
 

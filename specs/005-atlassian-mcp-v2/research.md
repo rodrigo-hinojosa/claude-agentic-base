@@ -174,14 +174,16 @@ Las 58 menciones a nombres retirados están en 11 archivos, contadas con el coma
 
 **Desvío de la spec.** La spec pide verificar el catálogo completo en la fase plan. Se verificó el lado de Claude Code, no el de Atlassian. El 26-12-2026 la conexión `atlassian-v2-probe` no figuraba en ninguna configuración de este equipo. El diseño avanza porque el riesgo restante se detecta con un solo comando, antes de editar cualquier artefacto.
 
-| Por confirmar en vivo | Si resulta distinto |
-| --- | --- |
-| Las 19 herramientas declaradas cargan con la conexión propuesta | Se detiene la implementación y decide el dueño |
-| Los scopes propuestos bastan para leer y escribir | Se agrega el scope que falte, nunca los de borrado o administración |
-| Qué lectura entrega un token válido para publicar una página clásica | Se ajusta el contrato del sello antes de US2 |
-| Borrador y publicado coinciden cuando no hay borrador (D8) | Se busca otra señal; si no existe, la protección se declara de proceso |
-| Cómo se distingue un documento vivo de una página clásica al leer | Si no se distingue, el gate lo pregunta |
-| `view: full` trae la descripción completa y todas las labels | Se pide el campo por nombre |
+Resultado de cada punto, medido en vivo el 26-12-2026 ([evidence.md](evidence.md)):
+
+| Por confirmar en vivo | Si resulta distinto | Resultado |
+| --- | --- | --- |
+| Las 19 herramientas declaradas cargan con la conexión propuesta | Se detiene la implementación y decide el dueño | Cargan las 19 (T002) |
+| Los scopes propuestos bastan para leer y escribir | Se agrega el scope que falte, nunca los de borrado o administración | Bastan para leer (T002) y para escribir en Confluence (T020) y en Jira (T025) |
+| Qué lectura entrega un token válido para publicar una página clásica | Se ajusta el contrato del sello antes de US2 | La de lo publicado, sin `draft`. Un token vencido se rechaza con `snapshot_stale` |
+| Borrador y publicado coinciden cuando no hay borrador (D8) | Se busca otra señal; si no existe, la protección se declara de proceso | Coinciden título y cuerpo, salvo los `data-local-id`, que se ignoran al comparar |
+| Cómo se distingue un documento vivo de una página clásica al leer | Si no se distingue, el gate lo pregunta | Por el campo `type`: `live_doc` o `page` |
+| `view: full` trae la descripción completa y todas las labels | Se pide el campo por nombre | Sí: trajo las cinco secciones y todas las labels (T025) |
 
 **Correcciones a supuestos de la spec.** No cambian su alcance:
 

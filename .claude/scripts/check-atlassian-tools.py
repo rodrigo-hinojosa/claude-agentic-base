@@ -55,7 +55,7 @@ REQUIRED_DENY = {
     PREFIX + rule
     for rule in (
         "delete*", "archive*", "execute*", "discover",
-        "createJiraIssue(sprint:*)",
+        "createJiraIssue(assignToSprint:*)",
         "editJiraIssue(rankBeforeIssue:*)",
         "editJiraIssue(rankAfterIssue:*)",
         "editJiraIssue(rankCustomFieldId:*)",

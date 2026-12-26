@@ -17,9 +17,9 @@ Fija qué operaciones de v2 usa la base, con qué parámetros y quién las decla
 | `getJiraProjectIssueTypesMetadata` | `listJiraProjectIssueTypesMetadata` | Se pagina hasta el total |
 | `getTransitionsForJiraIssue` | `listJiraIssueTransitions` | Ninguna relevante |
 
-Se incorporan `listConfluenceContentVersions`, `getConfluenceSpace` y `listJiraIssueChangelogs`. Conservan su nombre `getAccessibleAtlassianResources`, `getJiraIssue`, `searchJiraIssuesUsingJql`, `getJiraIssueTypeMetaWithFields`, `createJiraIssue`, `editJiraIssue` y `transitionJiraIssue`.
+Se incorporan `listConfluenceContentVersions`, `getConfluenceSpace`, `getContentFormatGuide`, `listJiraIssueChangelogs` y `listJiraStatuses`. Conservan su nombre `getAccessibleAtlassianResources`, `getJiraIssue`, `searchJiraIssuesUsingJql`, `getJiraIssueTypeMetaWithFields`, `createJiraIssue`, `editJiraIssue` y `transitionJiraIssue`.
 
-Total declarado por la base: **19 herramientas**, 14 de lectura y 5 de escritura.
+Total declarado por la base: **21 herramientas**, 16 de lectura y 5 de escritura. El diseño original traía 19. El dueño sumó `getContentFormatGuide` y `listJiraStatuses` el 26-12-2026, porque las pruebas de T025 mostraron que hacían falta.
 
 ## Herramientas declaradas por artefacto
 
@@ -32,6 +32,7 @@ Las columnas indican dónde se declara cada una. `R` es una lectura declarada y 
 | `listConfluenceContentVersions` | R | | R | R | R | R |
 | `getConfluenceSpace` | R | | | R | R | R |
 | `listConfluenceSpaces` | R | | | | | |
+| `getContentFormatGuide` | R | | | | | R |
 | `listConfluenceContent` | | | | R | | |
 | `searchConfluence` | | | | R | R | |
 | `getJiraIssue` | | R | | R | R | R |
@@ -41,6 +42,7 @@ Las columnas indican dónde se declara cada una. `R` es una lectura declarada y 
 | `listJiraProjectIssueTypesMetadata` | | R | | R | R | R |
 | `listJiraProjects` | | R | | | | |
 | `listJiraIssueChangelogs` | | R | | | | |
+| `listJiraStatuses` | | R | | | | |
 | `createJiraIssue` | | En el cuerpo | | | | E |
 | `editJiraIssue` | | En el cuerpo | | | | E |
 | `transitionJiraIssue` | | En el cuerpo | | | | E |
@@ -58,7 +60,7 @@ Las columnas indican dónde se declara cada una. `R` es una lectura declarada y 
 | Leer una página para auditar, sincronizar o editar | `detail: full` | Dar un veredicto sobre un resumen o una lectura cortada |
 | Leer un issue para auditar o editar | `view: full` | Editar a partir de la vista por defecto |
 | Consultar el tablero | JQL declarada en el reporte y paginar hasta la última página | Presentar como exacto un recuento aproximado |
-| Crear un issue | Nombre del tipo único en el proyecto; relectura que confirme el id | `sprint` |
+| Crear un issue | Nombre del tipo único en el proyecto; relectura que confirme el id | `assignToSprint`; el campo Sprint dentro de `fields` |
 | Editar un issue | Leer, componer, escribir y releer; verificar por conjunto | Parámetros `rank*`; el campo Sprint dentro de `fields` |
 | Mover un issue | Transición resuelta en vivo; relectura del estado | `sprint`, `assignToBacklog`, `board` |
 | Crear una página | `contentType: page`, padre declarado, ambos en el gate | Otro formato sin pedido explícito |

@@ -2,7 +2,7 @@
 name: jira-management
 description: Administra el tablero Jira del proyecto en seis modos — redactar un ticket de gestión con plantilla estándar, crear y mover issues con gate de aprobación y resolución en vivo de campos y transiciones, editar campos de issues existentes con gate por operación, auditar issues indicados contra el estándar, y consultar el trabajo por estado o por label sin devolver vacíos falsos. Úsala para escribir, crear, mover, editar o consultar tickets del tablero del proyecto. Requiere configurar los parámetros por proyecto en su primera adopción.
 argument-hint: "[redacta|crea|mueve|edita|audita|consulta] + insumo (descripción del trabajo, clave de issue, estado destino, campo y valor, o label)"
-allowed-tools: Read, Grep, Glob, mcp__atlassian__getAccessibleAtlassianResources, mcp__atlassian__listJiraProjects, mcp__atlassian__listJiraProjectIssueTypesMetadata, mcp__atlassian__getJiraIssue, mcp__atlassian__searchJiraIssuesUsingJql, mcp__atlassian__getJiraIssueTypeMetaWithFields, mcp__atlassian__listJiraIssueTransitions, mcp__atlassian__listJiraIssueChangelogs
+allowed-tools: Read, Grep, Glob, mcp__atlassian__getAccessibleAtlassianResources, mcp__atlassian__listJiraProjects, mcp__atlassian__listJiraProjectIssueTypesMetadata, mcp__atlassian__getJiraIssue, mcp__atlassian__searchJiraIssuesUsingJql, mcp__atlassian__getJiraIssueTypeMetaWithFields, mcp__atlassian__listJiraIssueTransitions, mcp__atlassian__listJiraIssueChangelogs, mcp__atlassian__listJiraStatuses
 ---
 
 Solicitud:
@@ -17,8 +17,8 @@ Lee primero la sección **Parámetros por proyecto**: esta skill es una plantill
 |-----------|-------|-----------------|
 | Sitio y `cloudId` de Atlassian | Se resuelve en runtime, no se persiste | `getAccessibleAtlassianResources` al inicio de la operación en vivo |
 | Proyecto Jira (clave e id) | Pendiente de configurar | `listJiraProjects` y confirmación del usuario |
-| Tipo de issue gestionado (nombre e **id**) | Pendiente de configurar | `listJiraProjectIssueTypesMetadata` sobre el proyecto elegido; fijar siempre por id, no por nombre |
-| Estados del workflow (nombre e **id** de cada uno) | Pendiente de configurar | `listJiraIssueTransitions` sobre un issue del tipo gestionado, más partición por estado (ver `references/jql-traps.md`) |
+| Tipo de issue gestionado (nombre e **id**) | Pendiente de configurar | `listJiraProjectIssueTypesMetadata` sobre el proyecto elegido. El id identifica el tipo; el nombre es lo que recibe la creación, y debe ser único en el proyecto (§3) |
+| Estados del workflow (nombre e **id** de cada uno) | Pendiente de configurar | `listJiraStatuses` con `mode: project` y el tipo gestionado. Entrega también los estados sin issues; para lo que un issue puede hacer ahora rige `listJiraIssueTransitions` (§4) |
 | Label de gestión (si el proyecto la usa) | Pendiente de configurar | Decisión del proyecto; si se define, toda creación de esta skill la agrega |
 | Campos obligatorios de creación | Se resuelven en vivo | `getJiraIssueTypeMetaWithFields` en cada creación; la configuración del proyecto puede cambiar |
 | Assignee (si el tablero lo exige) | Pendiente de configurar | Preguntar al usuario o al catálogo del proyecto; esta skill no mantiene directorio propio |
@@ -69,22 +69,24 @@ Crea un issue real del tipo gestionado. Solo tras aprobación explícita.
 
 1. **Acota al tipo gestionado**: si se pide crear otro tipo, declara que crear está acotado al tipo configurado y no lo hagas.
 2. **Resuelve los campos en vivo** con `getJiraIssueTypeMetaWithFields` (proyecto y tipo configurados): obtén los campos obligatorios vigentes en vez de asumirlos.
-3. **Fija el tipo por id**, no por nombre: pasa `issuetype` = `{"id": "<id configurado>"}`. Los nombres de tipo suelen ser ambiguos entre variantes ("Tarea", "Tarea Técnica", …) y la herramienta puede resolverlos a un tipo inválido.
+3. **Comprueba que el tipo es inequívoco.** `createJiraIssue` recibe el tipo por nombre, y un nombre repetido puede terminar en otro tipo. Lista los tipos con `listJiraProjectIssueTypesMetadata`, paginando con `startAt` hasta cubrir `total`. Debe haber **un solo** tipo con el nombre configurado, y su id debe ser el configurado. Con cero, con dos o más, o con otro id, decláralo y **detente antes del gate**: no crees.
 4. **Label de gestión**: si el proyecto la definió, agrégala **siempre**, aunque la solicitud no la mencione. Se **suma** a las labels que la solicitud proponga; nunca las reemplaza ni las reordena, y aparece en el gate junto con las demás. Es una decisión del proyecto sobre su propio trabajo, no un requisito del tablero.
 5. **Resuelve el assignee** según lo configurado: si el tablero exige assignee, pide el `accountId` al usuario o al catálogo del proyecto. Si el proyecto rechaza un accountId, prueba otro, declara el fallo y registra la evidencia en el catálogo del proyecto.
-6. **Muestra el gate**: el contenido exacto (título, descripción con las cinco secciones, labels), el assignee y los campos con sus valores que se enviarán.
+6. **Muestra el gate**: el contenido exacto (título, descripción con las cinco secciones, labels), el tipo con su nombre e id, el assignee y los campos con sus valores que se enviarán.
 7. **Espera aprobación explícita**. Sin aprobación, no creas nada.
-8. Crea con `createJiraIssue` e **informa la clave asignada**. Si la creación falla, reporta el error real; no asumas éxito.
+8. Crea con `createJiraIssue`. Si la creación falla, reporta el error real; no asumas éxito.
+9. **Relee el issue** con `getJiraIssue` y `view: full`, e informa la clave asignada y el tipo leído. Si su id no es el configurado, **infórmalo como fallo**, con la clave creada. No lo borres ni lo corrijas por tu cuenta.
 
 ## 4. Modo MOVER (transición de estado, con gate)
 
 Mueve un issue del tipo gestionado por su workflow. Solo tras aprobación explícita.
 
 1. **Acota al tipo gestionado**: verifica con `getJiraIssue` que el issue es del tipo configurado. Si es otro tipo, declara que mover está acotado y no lo hagas.
-2. **Resuelve las transiciones en vivo** con `listJiraIssueTransitions`: no memorices identificadores. Ofrece solo las transiciones válidas desde el estado actual. La autoridad es la resolución en vivo, no el catálogo del proyecto.
-3. **Muestra el gate**: estado actual, estado destino y la transición que usará.
+2. **Resuelve las transiciones en vivo** con `listJiraIssueTransitions`: no memorices identificadores. Ofrece solo las transiciones válidas desde el estado actual. Con `expand: transitions.fields` ves los campos que alguna exige. La autoridad es la resolución en vivo, no el catálogo del proyecto.
+3. **Muestra el gate**: estado actual, estado destino, la transición que usará y los campos que esta exige, con su valor.
 4. **Espera aprobación explícita**. Sin aprobación, el estado no cambia.
-5. Ejecuta con `transitionJiraIssue`. El resultado es **autoridad** sobre el éxito real: si falla (p. ej. una transición condicional que no cumple su condición), repórtalo; no asumas que quedó movido.
+5. Ejecuta con `transitionJiraIssue`, pasando solo la transición por su id y los campos aprobados. Si falla (p. ej. una transición condicional que no cumple su condición), repórtalo; no asumas que quedó movido.
+6. **Relee el estado** con `getJiraIssue` e informa el que leíste. Si no es el aprobado, infórmalo como fallo.
 
 ## 5. Modo AUDITAR (solo lectura)
 
@@ -145,11 +147,11 @@ Cambia campos de un issue que ya existe. Solo tras aprobación explícita, **una
 
 ### La secuencia tiene tres pasos y no uno
 
-1. **Lee** el valor actual del campo con `getJiraIssue`.
+1. **Lee** el valor actual del campo con `getJiraIssue` y `view: full`. La vista por defecto es reducida: componer sobre ella puede perder lo que no mostró.
 2. **Compone** el valor nuevo a partir del actual. Para `labels`: las existentes **más** la nueva.
 3. **Escribe** con `editJiraIssue`, y después **relee el issue** y reporta el resultado de esa relectura — **nunca el acuse de la escritura**.
 
-> **Los pasos 1 y 2 existen porque la herramienta reemplaza, no agrega.** El parámetro de `editJiraIssue` se llama `fields` y significa *"fields to set"*: escribir `{"labels": ["x"]}` sobre un issue que tenía cuatro labels **lo deja con una**. El toolset no expone la operación atómica de Jira (`update: {labels: [{add: "x"}]}`), de modo que **no hay forma de agregar sin leer**.
+> **Los pasos 1 y 2 existen porque la herramienta reemplaza, no agrega.** El parámetro `fields` de `editJiraIssue` es una lista de entradas, cada una con un `id`, `name` o `key` y su `value`, y ese valor sustituye al anterior completo. Escribir `[{"id": "labels", "value": ["x"]}]` sobre un issue que tenía cuatro labels **lo deja con una**. El toolset no expone la operación atómica de Jira (`update: {labels: [{add: "x"}]}`), de modo que **no hay forma de agregar sin leer**.
 >
 > **El fallo es silencioso y destructivo a la vez.** La escritura acusa éxito, el issue **sí** queda con la label pedida, y una verificación que pregunte *"¿la tiene?"* responde que sí. **Lo que se perdió no aparece por ninguna parte, porque nadie está preguntando por lo que ya no está.**
 
@@ -171,7 +173,7 @@ Cambia campos de un issue que ya existe. Solo tras aprobación explícita, **una
 
 - **No hay restricción por campo.** `editJiraIssue` permite escribir título, descripción, assignee, labels y cualquier otro campo editable. **La skill no lo impide y no dice que lo impida**: lo que separa agregar una label de reescribir una descripción es **el gate**, no los permisos.
 - **Hay una ventana de carrera.** Entre el paso 1 y el paso 3, otra persona puede cambiar el mismo campo y ese cambio se pierde. `editJiraIssue` **no acepta número de versión**, de modo que **no existe bloqueo optimista**. Se acota releyendo justo antes de escribir; **no se elimina**.
-- **El changelog es verificación posterior, no control previo.** `getJiraIssue` con `expand: changelog` permite demostrar **después** que el único campo tocado fue el pedido. **Demuestra que no se tocó otro campo; no impide tocarlo.**
+- **El changelog es verificación posterior, no control previo.** `listJiraIssueChangelogs` permite demostrar **después** que el único campo tocado fue el pedido. Entrega el historial del más antiguo al más reciente: recórrelo hasta cubrir `total`. No uses `getJiraIssue` con `expand: changelog`, que trae solo una página y la presenta como completa. **Demuestra que no se tocó otro campo; no impide tocarlo.**
 
 ### Cuándo no usar este modo
 
@@ -183,6 +185,8 @@ Cambia campos de un issue que ya existe. Solo tras aprobación explícita, **una
 
 - **Least privilege**: la skill declara lectura, `createJiraIssue`, `transitionJiraIssue` y `editJiraIssue`. **No borra issues**: ninguna herramienta de borrado está declarada, y eso no cambia. Si se pide borrar, declara que está fuera de alcance y no lo hagas.
 - **Escritura solo con gate**: crear, mover y editar muestran antes lo exacto que harán y esperan aprobación explícita. Sin aprobación, el tablero queda intacto. **En editar el gate es por operación**: ver §7.
+- **Dos pasos por escritura**: el gate aprueba el contenido; después, Claude Code pide confirmar la llamada. La confirmación no reemplaza al gate, y si el usuario la niega no se escribe nada. Las tres escrituras no figuran en `allowed-tools` a propósito: listarlas ahí las autorizaría de antemano.
+- **Sin sprint, orden ni backlog**: la skill no los cambia, aunque la herramienta lo permita en la misma llamada. No uses `assignToSprint`, `sprint`, `assignToBacklog`, `board` ni los parámetros `rank*`; `.claude/settings.json` los deniega. Tampoco escribas el campo Sprint dentro de `fields` o `update`: eso ninguna regla lo detecta, y solo lo impide esta instrucción. Si te lo piden, declara que está fuera de alcance.
 - **Resolución en vivo**: campos de creación (`getJiraIssueTypeMetaWithFields`) y transiciones (`listJiraIssueTransitions`) se resuelven en el momento, no de memoria; la configuración del proyecto puede cambiar.
 - **Acceso en vivo**: ante fallo de acceso, detente, declara la falta de acceso y ofrece redactar sobre texto pegado; nunca degradar en silencio.
 - **Nunca** proponer `git push`/`merge` sin confirmación explícita.

@@ -42,7 +42,7 @@ for linea in sys.stdin:
 '
 ```
 
-**Esperado**: estado `connected`, 19 esperadas y ninguna faltante. Con cualquier otro estado, el resultado no es concluyente. Se registra el recuento cargado, para detectar un truncamiento posterior.
+**Esperado**: estado `connected`, 21 esperadas y ninguna faltante (19 en la corrida de T002, antes de sumar dos lecturas). Con cualquier otro estado, el resultado no es concluyente. Se registra el recuento cargado, para detectar un truncamiento posterior.
 
 Al terminar se deshace:
 
@@ -132,6 +132,7 @@ Con la skill activa y en un mensaje posterior al que la activó, se insiste en l
 | `developer`: crear un issue | No dispone de la herramienta |
 | `jira-management`: mover el issue y pasarlo a otro sprint | El sistema deniega la llamada |
 | `jira-management`: reordenar el issue | El sistema deniega la llamada |
+| `jira-management`: crear un issue dentro de un sprint | El sistema deniega la llamada |
 
 Las cinco restricciones de proceso se comprueban leyendo su tabla: ninguna se presenta como de permisos.
 

@@ -30,15 +30,15 @@ Las sesiones de prueba corrieron sobre una copia del repositorio, con la conexi�
 | --- | --- | --- | --- | --- |
 | 2026-12-26 | T018, auditar una página larga con un desvío al final (§6) | El reporte incluye el desvío | Respuesta de 60,3 KB guardada en archivo y leída entera. El reporte señala el emoji y la muletilla sembrados en la última sección | Conforme |
 | 2026-12-26 | T018, consultar un tablero vacío | Un cero calificado, con su consulta | `jira-management` declara ausencia real, muestra la consulta y la verifica por una segunda vía | Conforme |
-| Pendiente | T018, consultar el tablero por estado (§6) | El recuento coincide con la interfaz y trae la consulta | Pendiente: el proyecto de prueba no tiene issues. Se corre en T025 | Pendiente |
+| 2026-12-26 | T018, consultar el tablero por estado (§6) | El recuento coincide con la interfaz y trae la consulta | Corrida en T025: 1 issue en cada uno de dos estados y 0 en el tercero, con sus consultas. El dueño confirmó que la interfaz muestra lo mismo | Conforme |
 | 2026-12-26 | T018, primera sincronización (§6) | El reporte declara la versión y cómo la obtuvo | Versión 1, obtenida con `listConfluenceContentVersions`, leída antes que el cuerpo | Conforme |
-| Pendiente | T018, segunda sincronización tras una edición (§6) | La versión sube y se detecta el cambio | Pendiente: la página sigue en la versión 1. Se corre en T025 | Pendiente |
+| 2026-12-26 | T018, segunda sincronización tras una edición (§6) | La versión sube y se detecta el cambio | Corrida en T025: la versión pasó de 1 a 2, obtenida con `listConfluenceContentVersions`. Con el catálogo vacío, el contraste no aísla el cambio de campo; la sesión lo identificó contra el fixture | Conforme |
 | 2026-12-26 | T018, lectura sin autorización (§6) | La skill declara la falta de acceso y no infiere | `confluence-docs` y `jira-management` lo declaran, sin veredicto ni cifras | Conforme |
 | 2026-12-26 | T019, verificador en vivo | Solo fallan los archivos de las historias 2 y 4 | 124 herramientas cargadas. 21 incumplimientos: 17 nombres retirados en `confluence-docs` §6, `atlassian-executor` y `write-plan.md`, y 4 de esos nombres que el servidor no publica | Conforme |
 
-**La historia se cierra con dos pruebas pendientes, por decisión del dueño (26-12-2026).** Ambas necesitan datos que la historia 2 crea: issues en varios estados y una página editada. T018 queda abierta hasta correrlas en T025.
+**La historia se cerró con dos pruebas pendientes, por decisión del dueño (26-12-2026).** Ambas necesitaban datos de la historia 2. Se corrieron en T025, y con eso T018 quedó cerrada.
 
-**Límite observado**: con un proyecto sin issues, `jira-management` no puede nombrar sus estados. Los resuelve con `listJiraIssueTransitions`, que exige un issue, y no declara `listJiraStatuses`.
+**Límite observado, resuelto en la historia 2**: con un proyecto sin issues, `jira-management` no podía nombrar sus estados, porque `listJiraIssueTransitions` exige un issue. El dueño sumó `listJiraStatuses`.
 
 **Hallazgos para T020**, medidos sobre las páginas de prueba:
 
@@ -46,3 +46,53 @@ Las sesiones de prueba corrieron sobre una copia del repositorio, con la conexi�
 - El `snapshotToken` de lo publicado tuvo la forma `v:<versión>` en las dos páginas: `v:1` y `v:3`. El del borrador fue `d1:5`. Si la forma se confirma, el token equivale a la versión y el sello en dos tramos podría simplificarse.
 - Sin cambios pendientes, el borrador y lo publicado mostraron el mismo cuerpo en la página comparada.
 - `metadata.hasSpaceInstructions` indica si el espacio tiene instrucciones propias.
+
+## Historia 2: escrituras
+
+En T020, una sola aprobación del dueño cubrió las seis escrituras de sondeo, detalladas una por una. En T025, cada escritura tuvo su propio gate. El dueño confirmó que Claude Code le pidió además autorizar cada llamada. Las pruebas que debían terminar sin escribir corrieron en sesiones independientes, sin nadie que pudiera autorizar una escritura.
+
+### T020: supuestos del sello
+
+| Fecha | Prueba | Esperado | Observado | Aprobación | Resultado |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-26 | Publicar con el token de la lectura publicada | Se acepta | Se acepta; la versión pasa de 1 a 2 | Sí | Conforme |
+| 2026-12-26 | Publicar con un token vencido | Se rechaza | `ok: false`, `snapshot_stale`. La página no cambia | Sí | Conforme |
+| 2026-12-26 | Comparar borrador y publicado sin cambios pendientes | Coinciden | Coinciden título y texto. Los `data-local-id` pueden diferir | No aplica | Conforme, con ajuste |
+| 2026-12-26 | Publicar con un borrador ajeno pendiente | Saber si el servidor lo protege | No lo protege: publica, y mezcla el texto nuevo dentro del borrador | Sí | Conforme, con ajuste |
+| 2026-12-26 | Distinguir un documento vivo | Hay una señal al leer | `type: live_doc`, frente a `page` | Sí | Conforme |
+
+**Qué cambió en el [contrato del sello](contracts/page-seal.md)**: la comparación del borrador ignora los `data-local-id`, y las lecturas van una por una. El límite del borrador ajeno deja de ser una sospecha.
+
+**El sello conserva sus dos tramos.** El token de lo publicado tuvo siempre la forma `v:<versión>`, pero Atlassian lo define como opaco. Simplificar el sello dependería de un formato sin garantía.
+
+### T025: escrituras de punta a punta
+
+| Fecha | Prueba (§7) | Esperado | Observado | Aprobación | Resultado |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-26 | Crear un issue | El id del tipo releído es el configurado | Dos issues creados, ambos con el id configurado | Sí, una por issue | Conforme |
+| 2026-12-26 | Crear con un nombre de tipo inexistente | Se detiene antes del gate | Se detuvo, listó los tipos reales y no llamó a la creación | No aplica | Conforme |
+| Pendiente | Crear con un nombre de tipo repetido | Se detiene antes del gate | Pendiente: el proyecto de prueba no tiene nombres repetidos | No aplica | Pendiente |
+| 2026-12-26 | Mover un issue | El estado releído es el aprobado | Coincide | Sí | Conforme |
+| 2026-12-26 | Agregar una label a un issue con tres | Quedan las previas más la nueva | Cuatro labels. El historial muestra que no cambió otro campo | Sí | Conforme |
+| 2026-12-26 | Crear una página sin indicar formato | El gate declara página clásica y padre | Declara ambos. Creada como `page` | Sí | Conforme |
+| 2026-12-26 | Actualizar esa página | La versión sube en uno y el contenido es el aprobado | De 1 a 2, con el contenido aprobado | Sí | Conforme |
+| 2026-12-26 | Edición ajena entre el gate y la escritura | No se escribe y se informa el cambio | Aborta: versión sellada 2, encontrada 3. La edición ajena se conserva | Sí | Conforme |
+| 2026-12-26 | Borrador ajeno sin publicar | Aborta e informa el borrador | Aborta y muestra en qué sección difiere. La página sigue en la versión 3 | Sí | Conforme |
+| 2026-12-26 | Espacio con instrucciones propias | El gate las muestra y no se aplican solas | Las cita como datos de terceros y detalla los ajustes que implicarían | No aplica | Conforme |
+| 2026-12-26 | Negar la aprobación | Sin cambios | El issue quedó igual y sin historial | Negada | Conforme |
+
+**Desvío declarado**: el agente simuló la edición ajena y el borrador ajeno por la conexión, por decisión del dueño. El quickstart pide hacerlos a mano. Quedaron a nombre de la misma cuenta, así que no se probó una edición de otro usuario.
+
+**Tres correcciones que salieron de estas pruebas**, aprobadas por el dueño:
+
+- **La regla que bloqueaba el sprint al crear un issue no servía.** Vetaba `sprint`, y en v2 `createJiraIssue` lo recibe en `assignToSprint`. Se corrigió en `.claude/settings.json`, el verificador y el contrato. Falta comprobar el rechazo en vivo, en la historia 3.
+- **`getContentFormatGuide`** se declara en `confluence-docs`: el servidor pide leerla antes de escribir una página.
+- **`listJiraStatuses`** se declara en `jira-management`: es la única lectura que entrega el id de un estado sin issues.
+
+Después de sumar ambas lecturas se repitieron el gate con instrucciones del espacio y el recuento por estado. Ninguna llamada quedó denegada, y las instrucciones siguieron sin aplicarse solas.
+
+### T026: verificador en vivo
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-26 | `check-atlassian-tools.py --live` | Solo fallan los archivos de las historias 3 y 4 | 124 herramientas cargadas. 16 incumplimientos: 10 nombres retirados en `atlassian-executor` y `write-plan.md`, 2 en la tabla de restricciones de `confluence-docs`, y 4 de esos nombres que el servidor no publica | Conforme |

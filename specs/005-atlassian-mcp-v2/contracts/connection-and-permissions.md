@@ -44,7 +44,7 @@ Se agregan a los bloques existentes de `.claude/settings.json`, sin quitar nada:
       "mcp__atlassian__archive*",
       "mcp__atlassian__execute*",
       "mcp__atlassian__discover",
-      "mcp__atlassian__createJiraIssue(sprint:*)",
+      "mcp__atlassian__createJiraIssue(assignToSprint:*)",
       "mcp__atlassian__editJiraIssue(rankBeforeIssue:*)",
       "mcp__atlassian__editJiraIssue(rankAfterIssue:*)",
       "mcp__atlassian__editJiraIssue(rankCustomFieldId:*)",

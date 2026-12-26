@@ -36,13 +36,16 @@ SERVER = "atlassian"
 PREFIX = f"mcp__{SERVER}__"
 TIMEOUT_SECONDS = 60
 
+# Única conexión válida. --live usa esta y no la del archivo: una entrada con
+# `command` o `headersHelper` ejecutaría un programa al abrir la sesión.
 URL = "https://mcp.atlassian.com/v2/mcp?tools=all"
-SCOPES = {
-    "read:me", "read:account", "offline_access",
-    "read:jira:agent-interface", "write:jira:agent-interface", "search:jira:agent-interface",
-    "read:confluence:agent-interface", "write:confluence:agent-interface",
-    "search:confluence:agent-interface",
-}
+SCOPES = (
+    "read:me read:account offline_access "
+    "read:jira:agent-interface write:jira:agent-interface search:jira:agent-interface "
+    "read:confluence:agent-interface write:confluence:agent-interface "
+    "search:confluence:agent-interface"
+)
+CONNECTION = {"type": "http", "url": URL, "oauth": {"scopes": SCOPES}}
 
 # Únicas escrituras que la base ejecuta. Solo el agente ejecutor las declara.
 WRITES = {
@@ -163,17 +166,28 @@ def load_json(name):
         return {}, f"{name}: JSON inválido ({error})"
 
 
+def as_dict(value):
+    return value if isinstance(value, dict) else {}
+
+
 def check_connection(config):
-    server = config.get("mcpServers", {}).get(SERVER)
-    if server is None:
+    server = as_dict(as_dict(config).get("mcpServers")).get(SERVER)
+    if not isinstance(server, dict):
         yield f".mcp.json: falta el servidor {SERVER}"
         return
+    if server.get("type") != CONNECTION["type"]:
+        yield f".mcp.json: el tipo debe ser {CONNECTION['type']}"
     if server.get("url") != URL:
         yield f".mcp.json: la URL debe ser {URL}"
-    scopes = set(server.get("oauth", {}).get("scopes", "").split())
-    if scopes != SCOPES:
-        yield (f".mcp.json: scopes distintos; faltan {sorted(SCOPES - scopes)}, "
-               f"sobran {sorted(scopes - SCOPES)}")
+    oauth = as_dict(server.get("oauth"))
+    for prefix, extra in (("", set(server) - set(CONNECTION)),
+                          ("oauth.", set(oauth) - set(CONNECTION["oauth"]))):
+        for key in sorted(extra):
+            yield f".mcp.json: {SERVER} declara {prefix}{key}, que no es parte de la conexión"
+    expected, scopes = set(SCOPES.split()), set(str(oauth.get("scopes", "")).split())
+    if scopes != expected:
+        yield (f".mcp.json: scopes distintos; faltan {sorted(expected - scopes)}, "
+               f"sobran {sorted(scopes - expected)}")
 
 
 def check_permissions(settings):
@@ -183,15 +197,20 @@ def check_permissions(settings):
             yield f".claude/settings.json: falta la regla {kind} {rule}"
 
 
-def live_catalog(server, claude):
-    """(herramientas cargadas, motivo). El motivo no vacío indica que no se pudo contrastar."""
+def live_catalog(claude, deny):
+    """(herramientas cargadas, motivo). El motivo no vacío indica que no se pudo contrastar.
+
+    De la configuración del repositorio solo se cargan las reglas `deny`: sus hooks
+    y otros ajustes también ejecutan comandos al abrir la sesión.
+    """
     executable = claude or shutil.which("claude")
     if not executable:
         return set(), "no se encontró Claude Code; indicar la ruta con --claude"
     command = [
         executable, "-p", "ok", "--model", "haiku",
-        "--setting-sources", "project", "--strict-mcp-config",
-        "--mcp-config", json.dumps({"mcpServers": {SERVER: server}}),
+        "--setting-sources", "", "--settings", json.dumps({"permissions": {"deny": deny}}),
+        "--strict-mcp-config",
+        "--mcp-config", json.dumps({"mcpServers": {SERVER: CONNECTION}}),
         "--output-format", "stream-json", "--verbose", "--no-session-persistence",
     ]
     env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")}
@@ -247,8 +266,8 @@ def main():
     failures += check_names()
     failures += check_declarations(found)
     failures += check_agent_scope()
-    if not connection_error:
-        failures += check_connection(connection)
+    connection_failures = [] if connection_error else list(check_connection(connection))
+    failures += connection_failures
     if not settings_error:
         failures += check_permissions(settings)
 
@@ -256,11 +275,11 @@ def main():
 
     inconclusive = ""
     if options.live:
-        server = connection.get("mcpServers", {}).get(SERVER)
-        if server is None:
-            inconclusive = f"falta el servidor {SERVER} en .mcp.json"
+        deny = as_dict(as_dict(settings).get("permissions")).get("deny", [])
+        if connection_error or connection_failures:
+            inconclusive = "la conexión de .mcp.json no es la esperada; no se abrió la sesión"
         else:
-            loaded, inconclusive = live_catalog(server, options.claude)
+            loaded, inconclusive = live_catalog(options.claude, deny)
         if not inconclusive:
             print(f"Herramientas cargadas desde el servidor: {len(loaded)}")
             failures += check_live(declared, loaded)

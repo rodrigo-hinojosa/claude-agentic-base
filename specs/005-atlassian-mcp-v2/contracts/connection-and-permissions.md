@@ -90,9 +90,9 @@ check-atlassian-tools.py --live     además contrasta con el catálogo del servi
 - `product-owner` o `developer` declaran una escritura.
 - Un agente no limita sus herramientas: le falta `tools`, está vacía o es `*`, o su frontmatter no se puede leer. En ese caso hereda el servidor completo.
 - Un agente declara `mcpServers` en su frontmatter: suma el servidor completo y anula su lista `tools` ([research.md](../research.md), L15).
-- La conexión o los permisos difieren de este contrato.
+- La conexión o los permisos difieren de este contrato. En la entrada `atlassian` tampoco se admiten claves adicionales: `command` y `headersHelper` ejecutan un programa al conectar.
 
-**Modo en vivo**. Abre una sesión no interactiva con la conexión del repositorio, lee el evento `init` y la corta antes del turno del modelo. No llama a ninguna operación de Atlassian.
+**Modo en vivo**. Abre una sesión no interactiva, lee el evento `init` y la corta antes del turno del modelo. No llama a ninguna operación de Atlassian. La sesión usa la conexión de este contrato, no la del archivo, y de `.claude/settings.json` carga solo las reglas `deny`. Si la conexión del repositorio difiere, no se abre.
 
 | Código | Significado | Salida |
 | --- | --- | --- |

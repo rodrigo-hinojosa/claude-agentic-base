@@ -272,3 +272,19 @@ Una revisión de seguridad automática avisó que un agente sin `tools` pasaba c
 - Los bloqueos de `rankCustomFieldId`, `assignToBacklog` y `board`. Usan el mismo tipo de regla que los cuatro probados.
 - Una edición simultánea hecha por otra cuenta.
 - Que una persona niegue en pantalla una operación de un plan sellado. La negación probada la produjo el sistema.
+
+## Después del cierre: conexión alterada
+
+Una revisión de seguridad automática, posterior al push, avisó que `--live` abría la sesión con la entrada de `.mcp.json` tal como estaba en el archivo. **Era cierto**: se reprodujo en una copia del repositorio, con un comando inofensivo.
+
+| Fecha | Prueba | Antes | Después |
+| --- | --- | --- | --- |
+| 2026-12-26 | Entrada con `command`, conservando la URL y los scopes correctos | Código 0 sin red. Con `--live` ejecuta el comando y termina en 2 | Código 1 en ambos modos, sin ejecutarlo |
+| 2026-12-26 | Entrada con `headersHelper` | Código 0 en ambos modos. Con `--live` ejecuta el comando | Código 1 en ambos modos, sin ejecutarlo |
+| 2026-12-26 | Hook `SessionStart` en `.claude/settings.json` | Con `--live` se ejecuta | No se ejecuta |
+| 2026-12-26 | Quitar la regla `deny` de archivar | No se probó | Código 1: aparecen 125 herramientas y nombra la que quedó disponible |
+| 2026-12-26 | Verificador sobre el repositorio | Código 0 en ambos modos | Código 0 en ambos modos: 21 declaradas y 124 cargadas |
+
+- **Qué cambió**: el verificador revisa la entrada completa y rechaza toda clave que no sea del contrato. La sesión se abre con la conexión fija del script y solo con las reglas `deny`.
+- **Alcance del riesgo**: exigía que alguien alterara `.mcp.json` o `.claude/settings.json`, y que otra persona corriera `--live` sobre esa copia. La entrada `atlassian` de esta feature nunca tuvo esas claves.
+- **Lo que no cubre**: quien pueda alterar el propio verificador puede ejecutar lo que quiera. Antes de correrlo sobre un cambio ajeno hay que leer el script.

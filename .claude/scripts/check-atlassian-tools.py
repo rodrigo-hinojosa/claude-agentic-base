@@ -10,9 +10,8 @@ Uso, desde cualquier carpeta del repositorio:
 Con perfiles de Claude Code, define CLAUDE_CONFIG_DIR antes de usar --live.
 
 Existe porque tres fallas son silenciosas: un agente ignora sin aviso una
-herramienta que no existe, un agente con `mcpServers` recibe el servidor
-completo aunque su lista `tools` sea corta, y un catálogo muy paginado se carga
-incompleto.
+herramienta que no existe, un agente sin `tools` o con `mcpServers` recibe el
+servidor completo, y un catálogo muy paginado se carga incompleto.
 
 El modo --live abre una sesión no interactiva, lee la lista de herramientas y
 la corta antes del turno del modelo. No llama a ninguna operación de Atlassian.
@@ -137,12 +136,21 @@ def check_declarations(found):
                 yield f"{where}: declara {name}, que está fuera del catálogo de escrituras"
 
 
-def check_agent_servers():
-    """`mcpServers` suma el servidor completo al agente y anula su lista `tools`."""
+def check_agent_scope():
+    """Un agente sin `tools`, o con `mcpServers`, recibe el servidor completo."""
     for path in sorted((ROOT / ".claude").glob("agents/*.md")):
+        where = relative(path)
         parts = path.read_text(encoding="utf-8").split("---\n", 2)
-        if len(parts) == 3 and re.search(r"^mcpServers[ \t]*:", parts[1], re.M):
-            yield f"{relative(path)}: declara mcpServers, que anula la restricción de su lista tools"
+        if len(parts) < 3 or parts[0].strip():
+            yield f"{where}: frontmatter ilegible; no se puede saber qué herramientas recibe"
+            continue
+        tools = re.search(r"^tools[ \t]*:(.*(?:\n[ \t]*-[ \t].*|\n[ \t]+\S.*)*)", parts[1], re.M)
+        entries = re.split(r"[\s,\[\]\"']+", tools.group(1)) if tools else []
+        entries = [entry for entry in entries if entry not in ("", "-")]
+        if not entries or "*" in entries:
+            yield f"{where}: no limita sus herramientas en tools, así que hereda el servidor completo"
+        if re.search(r"^mcpServers[ \t]*:", parts[1], re.M):
+            yield f"{where}: declara mcpServers, que anula la restricción de su lista tools"
 
 
 def load_json(name):
@@ -238,7 +246,7 @@ def main():
     failures = [error for error in (connection_error, settings_error) if error]
     failures += check_names()
     failures += check_declarations(found)
-    failures += check_agent_servers()
+    failures += check_agent_scope()
     if not connection_error:
         failures += check_connection(connection)
     if not settings_error:

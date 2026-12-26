@@ -192,3 +192,36 @@ Las mediciones están en [research.md](research.md), L15 y L16. La spec 002 exig
 - **La búsqueda de Jira volvió a responder cero sin que fuera cierto.** Es la segunda vez. La consulta repetida minutos después trajo los dos issues. Causa desconocida. Conviene releer por clave ante un vacío que contradice lo conocido.
 - **`product-owner` no tiene reloj.** Nombró su plan con la hora `000000`, porque su propio cuerpo pide `HHMMSS` y sus herramientas no entregan la hora. Dos planes del mismo día chocarían.
 - **Tres búsquedas se declaran sin nombrarse**: `searchJiraIssuesUsingJql`, `searchConfluence` y `listConfluenceContent`. Se usan para consultar y auditar. Quien revise si sobran no las encontrará por nombre.
+
+## Historia 5: adopción
+
+Las pruebas usaron una copia local de la base cuya rama `main` tiene el contenido de esta feature. Así los comandos del README corren tal como están escritos.
+
+### T042: seguir el README
+
+| Fecha | Prueba (§10) | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-26 | Bloque de instalación, literal, en un repositorio vacío | Verificador con código 0, también con `--live` | Código 0 en ambos modos. No queda el `settings.local.json` de la base | Conforme |
+| 2026-12-26 | Bloque de migración, literal, sobre una copia intacta de `e980fed` | Igual | Código 0 en ambos modos. El resultado es idéntico a la base | Conforme |
+| 2026-12-26 | Migrar una copia con parámetros propios y agentes renombrados | Igual, sin perder nada propio | Cuatro archivos en conflicto, resueltos con la tabla del README. Se conservan parámetros, permisos, el otro servidor y los nombres. Código 0 en ambos modos | Conforme |
+| 2026-12-26 | Lectura en frío de cada sección, por un agente que no conoce la feature | Ningún paso por adivinar | Ningún bloqueo y 12 fricciones menores. Se corrigieron las que obligaban a adivinar | Conforme, con ajuste |
+| 2026-12-26 | Primera consulta a Jira en el repositorio nuevo, por el dueño | Trae los proyectos sin pasos adicionales | El dueño informa que funcionó | Conforme |
+| 2026-12-26 | La misma consulta en la copia migrada, por el dueño | Igual | El dueño informa que funcionó | Conforme |
+| 2026-12-26 | Lectura de las dos secciones del README, por el dueño | Ningún paso por adivinar | El dueño informa que se entiende, sin observaciones | Conforme |
+
+**Qué cambió en el README por estas pruebas**:
+
+- **Copiar `.claude/` arrastraba el `settings.local.json` de quien mantiene la base**, que puede aprobar servidores MCP sin preguntar. El bloque de instalación ahora lo borra.
+- **Un parche simple no migra un proyecto real.** Falla completo en cuanto hay un parámetro propio. La fusión en tres vías sí funciona, y necesita el `git fetch` previo de la base.
+- **El orden de la migración**: el cambio de nombre de los agentes va antes del comando. El código 1 con conflictos se anuncia, y el commit tiene su paso.
+
+### Ajuste al verificador
+
+Una revisión de seguridad automática avisó que un agente sin `tools` pasaba como conforme, aunque hereda el servidor completo. Se reprodujo y se corrigió. Con `tools` ausente, vacía, `[]` o `*`, o con el frontmatter ilegible, ahora termina con código 1. Una lista válida en formato YAML sigue pasando.
+
+### T043: cierre
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-26 | `grep -c 'Pendiente conocido' README.md` | 0 | 0 | Conforme |
+| 2026-12-26 | Verificador sobre el repositorio, sin red y con `--live` | Código 0 en ambos modos | Código 0 en ambos. 21 herramientas declaradas y 124 cargadas desde el servidor | Conforme |

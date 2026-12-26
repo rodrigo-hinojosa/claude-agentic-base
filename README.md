@@ -1,6 +1,6 @@
 # Base agéntica para Claude Code — Rodrigo Hinojosa
 
-Configuración reutilizable de Claude Code en **dos carpetas**: `.claude/` (reglas de trabajo, skills, subagentes, output styles y plantillas) y `.specify/` (andamiaje de spec-kit, del que dependen las skills `speckit-*`). Cópialas junto con dos dotfiles de raíz en cualquier proyecto nuevo y arrancas con tus estándares. Alineada con la estructura oficial del directorio `.claude` (https://code.claude.com/docs/es/claude-directory).
+Configuración reutilizable de Claude Code en **dos carpetas**: `.claude/` (reglas de trabajo, skills, subagentes, output styles y plantillas) y `.specify/` (andamiaje de spec-kit, del que dependen las skills `speckit-*`). Cópialas junto con los dotfiles de raíz en cualquier proyecto nuevo y arrancas con tus estándares. Alineada con la estructura oficial del directorio `.claude` (https://code.claude.com/docs/es/claude-directory).
 
 > La base es **config de proyecto** (se versiona y se comparte con el equipo). Tu identidad personal (rol, stack, preferencias que aplican a todos tus proyectos) vive en `~/.claude/CLAUDE.md`, no aquí. Ver "Identidad personal" más abajo.
 
@@ -13,12 +13,13 @@ Configuración reutilizable de Claude Code en **dos carpetas**: `.claude/` (regl
 | Ruta | ¿Git? | Qué hace |
 | --- | --- | --- |
 | `.claude/CLAUDE.md` | Sí | Plantilla de contexto y estándares del proyecto (reemplaza los `[marcadores]`) |
-| `.claude/settings.json` | Sí | Permisos del proyecto (allow/ask/deny), compartidos con el equipo |
+| `.claude/settings.json` | Sí | Permisos del proyecto (allow/ask/deny), compartidos con el equipo. Incluye las reglas de Atlassian |
 | `.claude/settings.local.json.example` | Sí | Ejemplo de overrides personales (copiar a `settings.local.json`) |
 | `.claude/rules/` | Sí | Diez reglas 00-09: lenguaje y formato, anti-alucinación, documentación y entregables, seguridad, flujo y método, ramas y flujo SDD, nomenclatura agéntica, continuidad y contexto, interacción y decisiones, punteros y réplicas |
 | `.claude/skills/` | Sí | Estándar transversal: `confluence-docs`, `jira-management`, `visual-docs`, `development-repositories`; motor SDD `speckit-*` más `speckit-git-commit` |
 | `.claude/agents/` | Sí | Los tres agentes de rol del patrón plan→gate→ejecución: `product-owner`, `developer`, `atlassian-executor` |
 | `.claude/contracts/` | Sí | Autoridad runtime del patrón de escritura gobernada: `write-plan.md` (plan sellado por hash) y `publish-authorization.md` (autorización de push por rama) |
+| `.claude/scripts/` | Sí | `check-atlassian-tools.py`: comprueba que la conexión, los permisos y las herramientas de Atlassian que declaran skills y agentes calcen con MCP v2 |
 | `.claude/output-styles/` | Sí | Estilos `socio-estrategico` y `redaccion-producto` |
 | `.claude/commands/` | Sí | README: formato de comandos heredado (se recomienda skills) |
 | `.claude/workflows/` | Sí | README: cómo se generan y guardan los dynamic workflows |
@@ -29,13 +30,15 @@ Configuración reutilizable de Claude Code en **dos carpetas**: `.claude/` (regl
 
 | Ruta | ¿Git? | Qué hace |
 | --- | --- | --- |
-| `.mcp.json` | Sí | Servidores MCP del proyecto: trae `atlassian` (MCP oficial, OAuth por sesión). **Debe** ir en la raíz, no dentro de `.claude/` |
+| `.mcp.json` | Sí | Servidores MCP del proyecto: trae `atlassian` (MCP v2 oficial, OAuth). **Debe** ir en la raíz, no dentro de `.claude/` |
 | `.worktreeinclude` | Sí | Archivos gitignored a copiar en cada worktree (**debe** ir en la raíz) |
 | `.gitignore` | Sí | Exclusiones de Claude Code (`settings.local.json`, `agent-memory-local/`, `worktrees/`, etc.) |
 
 ---
 
 ## Instalación en un proyecto nuevo
+
+Requisitos: Claude Code 2.1.352 o posterior (`claude --version`), Python 3 y una cuenta de Atlassian con acceso a tu sitio. Si tu proyecto ya usa esta base con Atlassian MCP v1, sigue "Migrar una copia desde MCP v1".
 
 En la raíz de un repo nuevo:
 
@@ -46,21 +49,32 @@ BASE=~/ruta/a/claude-agentic-base
 cp -R $BASE/.claude $BASE/.specify ./
 cp $BASE/.mcp.json $BASE/.worktreeinclude ./
 
+# Quita los overrides locales de quien mantiene la base, si los copiaste: pueden aprobar servidores MCP sin preguntar.
+rm -f ./.claude/settings.local.json
+
 # Deja spec-kit sin estado de esta base: puntero de feature y constitución propia.
 rm -f ./.specify/feature.json
 cp ./.specify/templates/constitution-template.md ./.specify/memory/constitution.md
 
-# Combina las reglas de $BASE/.gitignore con tu .gitignore del repo.
-# Opcional: crea tus overrides locales:
-cp ./.claude/settings.local.json.example ./.claude/settings.local.json
+# Suma las exclusiones de la base a tu .gitignore, o lo crea si no existe.
+{ echo; cat $BASE/.gitignore; } >> ./.gitignore
+
+# Opcional: overrides locales. El ejemplo deja correr `docker compose up` sin preguntar; ajústalo antes de usarlo.
+# cp ./.claude/settings.local.json.example ./.claude/settings.local.json
 ```
 
 Luego:
 
 1. Edita `.claude/CLAUDE.md` y reemplaza los `[marcadores]`. O ejecuta `/init` para que Claude proponga un borrador a partir del código y refínalo.
-2. Ajusta los permisos de `.claude/settings.json` según tu stack. En `allow` (git de solo lectura) usa formas exactas: un comodín amplía lo que corre sin preguntar. En `ask` (commit y push) usa el comodín final, porque una regla sin `*` calza solo con el comando exacto y `Bash(git push)` no cubre `git push origin main`. El bloque `deny` (lectura de secretos) es universal y conviene mantenerlo.
+2. Ajusta los permisos de `.claude/settings.json` según tu stack. En `allow` (git de solo lectura) usa formas exactas: un comodín amplía lo que corre sin preguntar. En `ask` (commit y push) usa el comodín final, porque una regla sin `*` calza solo con el comando exacto y `Bash(git push)` no cubre `git push origin main`. El bloque `deny` de lectura de secretos es universal y conviene mantenerlo. Las reglas `mcp__atlassian__*` acompañan a la conexión: consérvalas mientras uses Atlassian.
 3. Edita o elimina los ejemplos: `output-styles/redaccion-producto`, `commands/README.md`, `workflows/README.md`.
-4. Revisa `.mcp.json`: trae el servidor `atlassian` (MCP oficial de Atlassian, OAuth). Autorízalo con `/mcp` dentro de una sesión de Claude Code; el sitio y el `cloudId` se resuelven en runtime y nunca se escriben en el repo. Antes de adoptarlo, lee "Pendiente conocido" en la sección de skills. Agrega otros servidores según tu stack, por ejemplo:
+4. Conecta Atlassian. El sitio y el `cloudId` se resuelven en cada sesión y nunca se escriben en el repo.
+   1. Abre `claude` en la raíz del proyecto y aprueba el servidor `atlassian` cuando lo pida.
+   2. Escribe `/mcp`, elige `atlassian` y autoriza el acceso en el navegador. Si figura como conectado, ya está autorizado.
+   3. Prueba con una lectura: "Lista los proyectos de Jira que puedo ver con el servidor `atlassian`". Claude Code puede pedirte permiso para leer.
+   4. En otra terminal, en la raíz del proyecto, corre `python3 .claude/scripts/check-atlassian-tools.py --live`. Debe terminar con `Conforme`. Las opciones y los códigos están en "Verificador".
+
+   Agrega otros servidores según tu stack, por ejemplo:
 
    ```json
    "mi-servidor-stdio": {
@@ -81,6 +95,7 @@ Verifica dentro de una sesión de Claude Code:
 - `/context all` → `.claude/CLAUDE.md` aparece bajo **Memory files**. `/memory` sirve para abrirlo y editarlo.
 - Escribe `/` → deberían aparecer `confluence-docs`, `jira-management`, `visual-docs`, `development-repositories` y las `speckit-*` (son skills).
 - Escribe `@` → el autocompletado ofrece `product-owner`, `developer` y `atlassian-executor`. Desde v2.1.198, `/agents` solo imprime un recordatorio y no los lista.
+- `/mcp` → `atlassian` figura como conectado.
 - `/config` → **Output style** → `Socio estratégico` y `Redacción de producto` seleccionables.
 
 > Reinicia Claude Code tras copiar las carpetas para que detecte los directorios nuevos.
@@ -101,9 +116,7 @@ La invocación `/<nombre>` proviene del nombre del directorio (`skills/visual-do
 | `/development-repositories [modo + insumo]` | Catálogo de repositorios de desarrollo y QA del proyecto, en cuatro modos: consultar (repositorios y specs abiertas), preparar/actualizar el workspace multi-repo local (8 scripts bash), especificar (abre la spec de un desarrollo) y sincronizar (divergencias contra la fuente, sin aplicarlas) |
 | `/speckit-git-commit` | Commit disciplinado de la feature SDD activa: staging acotado, bloqueo en `main`, detención ante secretos, sin push |
 
-Las skills de Atlassian usan el servidor `atlassian` de `.mcp.json` y declaran sus parámetros por proyecto como `Pendiente de configurar`.
-
-**Pendiente conocido — migración a Atlassian MCP v2 (revisado el 26-12-2026).** `.mcp.json` apunta al endpoint v1 y las skills y agentes citan los nombres de herramientas de v1. Atlassian recomienda `https://mcp.atlassian.com/v2/mcp` y anuncia que desde el 01-03-2027 las conexiones v1 expondrán las herramientas v2, donde varias cambian de nombre (`createConfluencePage` pasa a `createConfluenceContent`) y de parámetros. No cambies solo la URL: skills y agentes perderían las herramientas renombradas que declaran. Fuentes: [guía de migración](https://support.atlassian.com/atlassian-ai-gateway/docs/how-to-upgrade-from-atlassian-mcp-v1-to-atlassian-mcp-v2/) y [cambios entre v1 y v2](https://github.com/atlassian/atlassian-mcp-server/blob/main/skills/README.md).
+Las skills de Atlassian usan el servidor `atlassian` de `.mcp.json` y declaran sus parámetros por proyecto como `Pendiente de configurar`. Los permisos y la verificación están en "Conexión con Atlassian".
 
 Las skills utilitarias (`/ticket`, `/resumen`, `/documentar`, `/bitacora`, `/decision`) no viven en esta base: si existen en la configuración personal de quien trabaja, las reglas las citan solo como **atajo opcional** — su ausencia no exime de cumplir el formato de `confluence-docs/templates.md` y su presencia no lo reemplaza (regla `06-nomenclatura-agentica.md`, Excepciones).
 
@@ -131,12 +144,91 @@ Invócalos por lenguaje natural ("usa el agente developer para abrir el desarrol
 
 ---
 
+## Conexión con Atlassian
+
+La base usa el servidor oficial de Atlassian, MCP v2, con permisos para leer, buscar y escribir en Jira y Confluence. No pide permisos de borrado ni de administración.
+
+### Qué pide confirmación y qué queda bloqueado
+
+Lo fija `.claude/settings.json` y rige en toda la sesión, también para los subagentes:
+
+| Operación | Regla | Qué verás |
+| --- | --- | --- |
+| Crear, editar o mover un issue; crear o actualizar una página | `ask` | Claude Code pide confirmar cada llamada, además del gate donde apruebas el contenido. Un plan sellado pide una confirmación por operación |
+| Borrar, archivar o usar un ejecutor genérico | `deny` | La operación no está disponible |
+| Cambiar el sprint, el orden o el backlog con esas mismas herramientas | `deny` | La llamada se rechaza |
+
+Sin una persona que confirme, por ejemplo con `claude -p`, las escrituras se deniegan.
+
+**Tres límites que conviene conocer:**
+
+- **Otros conectores de Atlassian.** Las reglas cubren solo el servidor llamado `atlassian`. Un conector de tu cuenta de claude.ai tiene otro nombre, queda fuera de ellas y puede apuntar a otro sitio. Si lo tienes, puedes desactivarlo desde `/mcp`.
+- **El campo Sprint escrito dentro de `fields`.** Ninguna regla lo detecta. Lo impiden solo las instrucciones de las skills y del ejecutor.
+- **Versiones anteriores a Claude Code 2.1.352.** Las reglas de sprint, orden y backlog [exigen esa versión](https://code.claude.com/docs/en/permissions). No se probó qué hace una anterior con ellas.
+
+### Verificador
+
+```bash
+python3 .claude/scripts/check-atlassian-tools.py          # revisa los archivos, sin red
+python3 .claude/scripts/check-atlassian-tools.py --live   # además contrasta con el servidor
+```
+
+`--live` necesita la conexión autorizada y no llama a ninguna operación de Atlassian. Si usas perfiles de Claude Code, define `CLAUDE_CONFIG_DIR` con la carpeta del perfil. Si `claude` no está en el PATH, indica su ruta con `--claude`.
+
+| Código | Significado |
+| --- | --- |
+| 0 | Todo conforme |
+| 1 | Hay incumplimientos; lista uno por línea, con su archivo |
+| 2 | No se pudo contrastar con el servidor. No cuenta como aprobado |
+
+Córrelo al instalar, al migrar y cada vez que edites las herramientas de una skill o de un agente. Un agente ignora sin aviso una herramienta que no existe.
+
+### Migrar una copia desde MCP v1
+
+Tu copia usa v1 si la URL de `.mcp.json` contiene `/v1/`. [Atlassian anuncia](https://support.atlassian.com/atlassian-ai-gateway/docs/how-to-upgrade-from-atlassian-mcp-v1-to-atlassian-mcp-v2/) que desde el 01-03-2027 esas conexiones expondrán las herramientas de v2. Diez de las que cita una copia en v1 cambiaron de nombre, así que cambiar solo la URL no basta.
+
+**Desde que cambies `.mcp.json` hasta que vuelvas a autorizar no tendrás acceso a Atlassian.** Haz la migración en una rama nueva y parte sin cambios pendientes.
+
+1. Si renombraste los agentes, devuelve a cada archivo su nombre original con `git mv`, sin hacer commit. El campo `name` no se toca.
+2. Trae los cambios de la base como una fusión, para conservar tus parámetros. `e980fed` es la última versión con v1:
+
+   ```bash
+   # Desde la raíz de tu proyecto; BASE es tu copia local de esta base, actualizada
+   BASE=~/ruta/a/claude-agentic-base
+
+   git fetch "$BASE" main
+   git diff e980fed FETCH_HEAD -- .claude .mcp.json | git apply --3way
+   ```
+
+   Si hay conflictos, termina con código 1 y aplica el resto: es lo esperado. Si dice `does not exist in index`, no aplicó nada, porque falta un archivo con su nombre original.
+
+3. Resuelve los conflictos. Aparecen donde escribiste tus propios valores, y en más archivos si tu copia es antigua. Quédate con el texto nuevo y repón lo tuyo:
+
+   | Archivo | Qué conservar de tu copia |
+   | --- | --- |
+   | `.mcp.json` | Tus otros servidores. El bloque `atlassian` queda igual al de `$BASE/.mcp.json` |
+   | `.claude/settings.json` | Tus permisos, junto a las reglas `mcp__atlassian__*` nuevas |
+   | `SKILL.md` de `confluence-docs`, `jira-management` y `development-repositories` | La sección "Parámetros por proyecto" |
+   | `.claude/agents/`, los tres | Los parámetros y el campo `name`. Sin `mcpServers`: esa clave le entrega al agente el servidor completo |
+   | `.claude/contracts/write-plan.md` | Los identificadores de tus tableros |
+   | `visual-docs/SKILL.md`, `jql-traps.md` y `provenance.md` y `examples/` de `development-repositories` | Nada, salvo que los hayas editado |
+   | `.claude/scripts/check-atlassian-tools.py` | Es nuevo |
+
+4. Corre `git diff --check`, que avisa si quedó una marca de conflicto, y el verificador sin red. Con código 1, corrige lo que liste; por cada nombre de v1 indica su reemplazo.
+5. Vuelve a renombrar los agentes si corresponde y haz el commit con `git add -A`.
+6. Reinicia Claude Code, aprueba el servidor si lo pide y autoriza de nuevo con `/mcp` → `atlassian`. La autorización de v1 no sirve para v2.
+7. Corre el verificador con `--live`. La migración termina con código 0.
+
+Si tienes un plan de escritura aprobado con v1 y sin ejecutar, prepáralo de nuevo. El ejecutor rehúsa los nombres retirados y exige datos que ese plan no trae.
+
+---
+
 ## Notas de diseño
 
 - **Idioma:** fija `"language": "spanish"` en `~/.claude/settings.json` (tu config personal) para responder en español por defecto.
 - **Sin emojis:** reforzado en las reglas y los output styles; los commits salen sin emojis ni atribución automática (`attribution` vacío en tu `settings.json` personal).
 - **Anti-alucinación:** `rules/01-prevencion-alucinaciones.md` exige distinguir hecho de inferencia y citar fuentes.
-- **Permisos en tres niveles:** lectura e inspección en `allow`; commit y push en `ask`; lectura de secretos en `deny`. `deny` siempre gana. Otras acciones con efecto (instalar dependencias, borrar) no traen regla: agrégalas a `ask` según tu stack.
+- **Permisos en tres niveles:** lectura e inspección en `allow`; commit, push y escrituras en Atlassian en `ask`; lectura de secretos y borrado en Atlassian en `deny`. `deny` siempre gana. Otras acciones con efecto (instalar dependencias, borrar) no traen regla: agrégalas a `ask` según tu stack.
 - **Reglas duras vs. guía:** lo que debe bloquearse de verdad va en `settings.json` (`permissions.deny`) o en hooks; `CLAUDE.md` y las reglas son contexto que orienta, no una capa de cumplimiento forzado.
 - **El output style es opcional:** actívalo con `/config` → **Output style** (la selección se guarda en `.claude/settings.local.json`), o con la clave `outputStyle` en `settings.json`. Desde v2.1.269 también puedes usar `/output-style <estilo>`.
 
@@ -161,5 +253,7 @@ Tu identidad personal de Claude Code (quién eres, tu stack, preferencias que ap
 - Subagentes: https://code.claude.com/docs/es/sub-agents
 - Settings: https://code.claude.com/docs/es/settings
 - Permisos: https://code.claude.com/docs/es/permissions
+- MCP en Claude Code: https://code.claude.com/docs/en/mcp
+- Diferencias entre Atlassian MCP v1 y v2: https://github.com/atlassian/atlassian-mcp-server/blob/main/skills/README.md
 - Output styles: https://code.claude.com/docs/en/output-styles
 - spec-kit: https://github.com/github/spec-kit

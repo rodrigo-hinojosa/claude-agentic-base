@@ -119,10 +119,10 @@ Todas aplican `contracts/operations.md` §Restricciones y `data-model.md`, `Rest
 
 **Independent Test**: seguir el README en un repositorio vacío y sobre una copia que aún usa v1 (`quickstart.md` §10).
 
-- [ ] T040 [US5] Actualizar en `README.md` la instalación (L16, L32, L61, L63): fila nueva para `.claude/scripts/`, conexión v2, autorización, versión mínima de Claude Code, reglas de Atlassian en `settings.json` y uso del verificador (FR-018)
-- [ ] T041 [US5] Reemplazar en `README.md` el aviso "Pendiente conocido" (L106 y su mención en L63) por una sección de migración desde v1: archivos por actualizar, volver a autorizar, confirmación en cada escritura, límite con conectores de otro alias y el verificador como comprobación final (FR-018)
-- [ ] T042 [US5] **(dueño)** Validar el README en dos carpetas del scratchpad: un repositorio vacío hasta la primera consulta a Jira, y una copia de `e980fed` migrada con la sección nueva. Todo paso que haya que adivinar se corrige en `README.md`
-- [ ] T043 [US5] Comprobar que `Pendiente conocido` ya no aparece en `README.md`. Registrar la fase en `specs/005-atlassian-mcp-v2/evidence.md` y commitear con `docs: explicar la conexión y la migración a Atlassian MCP v2`
+- [X] T040 [US5] Actualizar en `README.md` la instalación (L16, L32, L61, L63): fila nueva para `.claude/scripts/`, conexión v2, autorización, versión mínima de Claude Code, reglas de Atlassian en `settings.json` y uso del verificador (FR-018)
+- [X] T041 [US5] Reemplazar en `README.md` el aviso "Pendiente conocido" (L106 y su mención en L63) por una sección de migración desde v1: archivos por actualizar, volver a autorizar, confirmación en cada escritura, límite con conectores de otro alias y el verificador como comprobación final (FR-018)
+- [X] T042 [US5] **(dueño)** Validar el README en dos carpetas del scratchpad: un repositorio vacío hasta la primera consulta a Jira, y una copia de `e980fed` migrada con la sección nueva. Todo paso que haya que adivinar se corrige en `README.md`
+- [X] T043 [US5] Comprobar que `Pendiente conocido` ya no aparece en `README.md`. Registrar la fase en `specs/005-atlassian-mcp-v2/evidence.md` y commitear con `docs: explicar la conexión y la migración a Atlassian MCP v2`
 
 **Checkpoint**: las cinco historias completas. Detenerse y reportar.
 

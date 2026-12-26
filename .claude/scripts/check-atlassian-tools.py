@@ -9,8 +9,10 @@ Uso, desde cualquier carpeta del repositorio:
 
 Con perfiles de Claude Code, define CLAUDE_CONFIG_DIR antes de usar --live.
 
-Existe porque dos fallas son silenciosas: un agente ignora sin aviso una
-herramienta que no existe, y un catálogo muy paginado se carga incompleto.
+Existe porque tres fallas son silenciosas: un agente ignora sin aviso una
+herramienta que no existe, un agente con `mcpServers` recibe el servidor
+completo aunque su lista `tools` sea corta, y un catálogo muy paginado se carga
+incompleto.
 
 El modo --live abre una sesión no interactiva, lee la lista de herramientas y
 la corta antes del turno del modelo. No llama a ninguna operación de Atlassian.
@@ -135,6 +137,14 @@ def check_declarations(found):
                 yield f"{where}: declara {name}, que está fuera del catálogo de escrituras"
 
 
+def check_agent_servers():
+    """`mcpServers` suma el servidor completo al agente y anula su lista `tools`."""
+    for path in sorted((ROOT / ".claude").glob("agents/*.md")):
+        parts = path.read_text(encoding="utf-8").split("---\n", 2)
+        if len(parts) == 3 and re.search(r"^mcpServers[ \t]*:", parts[1], re.M):
+            yield f"{relative(path)}: declara mcpServers, que anula la restricción de su lista tools"
+
+
 def load_json(name):
     """(contenido, error). Un archivo ausente o inválido es un incumplimiento."""
     try:
@@ -228,6 +238,7 @@ def main():
     failures = [error for error in (connection_error, settings_error) if error]
     failures += check_names()
     failures += check_declarations(found)
+    failures += check_agent_servers()
     if not connection_error:
         failures += check_connection(connection)
     if not settings_error:

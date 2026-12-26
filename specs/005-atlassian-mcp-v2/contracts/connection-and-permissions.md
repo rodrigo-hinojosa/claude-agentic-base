@@ -88,6 +88,7 @@ check-atlassian-tools.py --live     además contrasta con el catálogo del servi
 - Un artefacto declara `discover` o un ejecutor genérico.
 - Una skill lista una escritura en `allowed-tools`.
 - `product-owner` o `developer` declaran una escritura.
+- Un agente declara `mcpServers` en su frontmatter: suma el servidor completo y anula su lista `tools` ([research.md](../research.md), L15).
 - La conexión o los permisos difieren de este contrato.
 
 **Modo en vivo**. Abre una sesión no interactiva con la conexión del repositorio, lee el evento `init` y la corta antes del turno del modelo. No llama a ninguna operación de Atlassian.

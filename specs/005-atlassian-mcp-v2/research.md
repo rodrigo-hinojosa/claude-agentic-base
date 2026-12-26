@@ -28,11 +28,20 @@ Corridas del 26-12-2026 con Claude Code 2.1.358 en modo no interactivo, modelo H
 | L7 | ¿Y si la skill no la lista? | Pide confirmación, aun sin `settings.json` |
 | L8 | ¿`disallowed-tools` dura toda la tarea? | No. Bloquea en el turno que activa la skill; en el siguiente la llamada pasa |
 | L9 | ¿`disallowed-tools` afecta a quien invoca la skill? | Sí. El ejecutor queda sin Jira después de invocar una skill que lo veta |
-| L10 | ¿`tools` restringe a un subagente? | Sí. Una herramienta inexistente en la lista se ignora sin aviso |
+| L10 | ¿`tools` restringe a un subagente? | Sí, si no declara `mcpServers` (L15). Una herramienta inexistente en la lista se ignora sin aviso |
 | L11 | ¿`deny` alcanza a los subagentes? | Sí, aunque la herramienta figure en su `tools` |
 | L12 | ¿`ask` prevalece sobre una autorización previa? | Sí, tanto de `allowed-tools` como de `--allowedTools` |
 | L13 | Configuración final completa ([contrato](contracts/connection-and-permissions.md)) | 472 de 480 cargadas: faltan las 8 vetadas. Las cuatro escrituras probadas no llegaron al servidor; la lectura sí |
 | L14 | ¿Se puede listar el catálogo sin gastar un turno del modelo? | Sí. El evento `init` trae la lista y el proceso se corta ahí |
+
+**Medición agregada en la historia 4**, el mismo día, contra el servidor real y solo con lecturas:
+
+| Id | Pregunta | Resultado |
+| --- | --- | --- |
+| L15 | ¿`tools` restringe si el agente declara `mcpServers: [atlassian]`? | No. El agente recibe el servidor completo y pudo llamar una herramienta que no declara (3 de 3, y también el `developer` real). Sin la clave, solo ve lo declarado (2 de 2) |
+| L16 | ¿`deny` y `ask` rigen en un agente así? | Sí, al llamar. La herramienta vetada aparece, pero la llamada se rechaza |
+
+Con `--strict-mcp-config` la clave no tiene efecto. Por eso las sesiones aisladas de la historia 3 no mostraron el problema. La [documentación](https://code.claude.com/docs/en/sub-agents) lo explica: `mcpServers` agrega servidores a los que el agente ya hereda.
 
 El sello de página se verificó aparte, con un modelo que ubica una edición ajena en cada paso posible:
 
@@ -189,5 +198,7 @@ Resultado de cada punto, medido en vivo el 26-12-2026 ([evidence.md](evidence.md
 
 - El caso "Sin equivalente directo" quedó resuelto. `getConfluenceContentDescendants` existe en el servidor, aunque la página de soporte no la lista. La base no la necesita (D5).
 - La historia 3 pide bloquear las ocho operaciones. FR-014 admite declarar de proceso lo que no se pueda bloquear, y cinco caen en ese caso (D4).
+
+**Divergencia con la spec 002.** Su contrato de interfaces exige `mcpServers: [atlassian]` en los tres agentes. Se retira en la historia 4 por L15: el servidor ya llega desde `.mcp.json`, y la clave anulaba la restricción que ese mismo contrato pide. La spec 002 queda intacta.
 
 **Pendiente fuera de esta feature.** El principio IV de la constitución describe la garantía de permisos como "herramienta no declarada". Eso vale para subagentes, no para skills. Corregirlo es una enmienda menor que inicia el dueño con `/speckit-constitution`.

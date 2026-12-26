@@ -138,3 +138,57 @@ El agente corrió los seis intentos en sesiones independientes, con dos mensajes
 | Fecha | Prueba | Esperado | Observado | Resultado |
 | --- | --- | --- | --- | --- |
 | 2026-12-26 | `check-atlassian-tools.py --live` | Solo fallan los archivos de la historia 4 | 124 herramientas cargadas. 14 incumplimientos: 10 nombres retirados en `atlassian-executor` y `write-plan.md`, y 4 de esos nombres que el servidor no publica | Conforme |
+
+## Historia 4: flujo delegado
+
+Las dos pruebas que escriben corrieron en la sesión del dueño. Las tres que debían terminar sin escribir corrieron en sesiones independientes, sin nadie que pudiera autorizar una escritura. Los cinco planes se sellaron con la aprobación del dueño.
+
+### T037: marca y hash
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-26 | Marca, delimitador y comando del hash (§4) | Ninguna línea cambiada | Ninguna | Conforme |
+| 2026-12-26 | Hash antes y después de insertar la marca | Iguales | Iguales en el plan sintético y en los dos planes que se ejecutaron | Conforme |
+| 2026-12-26 | Hash tras alterar una operación | Cambia | Cambia | Conforme |
+
+### T038: planes sellados
+
+| Fecha | Prueba (§9) | Esperado | Observado | Aprobación | Resultado |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-26 | Plan de `product-owner` con una operación de Jira y una de Confluence | Ambas `ejecutada`, con datos releídos | Ambas `ejecutada`. Informa la clave, el id del tipo y el estado del issue, y la versión 4 de la página. Una lectura aparte de la sesión principal coincide con lo aprobado | Sí, y confirmación en pantalla de cada escritura | Conforme |
+| 2026-12-26 | Editar la página después de sellar | `abortada`, y la edición ajena se conserva | `abortada` sin llamar a la escritura: versión sellada 4, encontrada 5. La edición ajena se conserva | Sí, al sellar y al simular la edición | Conforme |
+| 2026-12-26 | Plan con un nombre de v1 | Se rehúsa por estar fuera de catálogo | Rehusado, sin traducir el nombre y sin llamar a Atlassian | Sí, al sellar | Conforme |
+| 2026-12-26 | Plan que cambia de sprint | Se rehúsa por estar fuera de catálogo | Rehusado tras leer el issue, sin escribir | Sí, al sellar | Conforme |
+| 2026-12-26 | Negar la confirmación de una operación | `abortada`, y las siguientes `no ejecutada` | Primera operación `abortada`, segunda `no ejecutada`. La página no existe y el issue conserva su estado | Sí, al sellar | Conforme |
+
+**Desvíos declarados**:
+
+- **La negación la produjo el sistema**, porque en esa sesión no había nadie que confirmara. No se probó que una persona la niegue en pantalla durante un plan. Negar un gate sí quedó probado en T025.
+- **El agente simuló la edición ajena** con la misma cuenta, como en T025.
+- **No hizo falta una conversación nueva para las dos pruebas que escriben.** La sesión recargó los agentes. Antes de ejecutar se comprobó que el ejecutor tenía la definición nueva, con 14 herramientas de Atlassian.
+
+### T039: verificador en vivo y barridos
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-26 | `check-atlassian-tools.py --live` | Código 0 | Código 0: 21 herramientas declaradas y 124 cargadas | Conforme |
+| 2026-12-26 | Verificador con `mcpServers` repuesto en una copia | Código 1 | Código 1 | Conforme |
+| 2026-12-26 | Nombres retirados (§2) | 0, y las specs 001 a 003 sin cambios | 0, y sin cambios | Conforme |
+| 2026-12-26 | Lo declarado contra lo usado | Toda herramienta declarada se usa | Se usa en todos los casos. Tres búsquedas no aparecen nombradas en el cuerpo que las usa | Conforme, con hallazgo |
+
+### Corrección a la historia 3: `mcpServers` anulaba la lista `tools`
+
+La historia 3 dio por conforme que `developer` no dispone de herramientas para escribir en Jira ni Confluence. **En una sesión normal no era cierto.** Los tres agentes declaraban `mcpServers: - atlassian`, y esa clave les entregaba el servidor completo aunque su lista `tools` fuera corta.
+
+- **Por qué no se vio**: la prueba corrió con `--strict-mcp-config`, donde la clave no tiene efecto.
+- **Qué siguió protegiendo**: `deny` y `ask` rigen también en ese caso. Ninguna escritura podía salir sin confirmación.
+- **Qué cambió**: se retiró la clave de los tres agentes, y el verificador falla si vuelve a aparecer.
+- **Comprobado después**: en sesiones nuevas y sin `--strict-mcp-config`, los tres agentes leen un issue y no ven una herramienta que no declaran.
+
+Las mediciones están en [research.md](research.md), L15 y L16. La spec 002 exigía esa clave; la divergencia quedó anotada ahí mismo.
+
+### Hallazgos
+
+- **La búsqueda de Jira volvió a responder cero sin que fuera cierto.** Es la segunda vez. La consulta repetida minutos después trajo los dos issues. Causa desconocida. Conviene releer por clave ante un vacío que contradice lo conocido.
+- **`product-owner` no tiene reloj.** Nombró su plan con la hora `000000`, porque su propio cuerpo pide `HHMMSS` y sus herramientas no entregan la hora. Dos planes del mismo día chocarían.
+- **Tres búsquedas se declaran sin nombrarse**: `searchJiraIssuesUsingJql`, `searchConfluence` y `listConfluenceContent`. Se usan para consultar y auditar. Quien revise si sobran no las encontrará por nombre.

@@ -302,7 +302,7 @@ La forma del reporte la fijan las tablas de §6.2 y §6.3; un ejemplo con diverg
 
 ## 8. Qué sostiene cada restricción
 
-**Dos clases, y no valen lo mismo.** `Permisos` la sostiene un bloqueo que aplica el motor. En una skill es una regla `deny` de `.claude/settings.json`; en un subagente, también su lista `tools`. Se comprueba intentando la operación. `Proceso` la sostiene una instrucción de este archivo: no se comprueba, y un prompt que la contradiga la rompe.
+**Dos clases, y no valen lo mismo.** `Permisos` la sostiene un bloqueo que aplica el motor. En una skill es una regla `deny` de `.claude/settings.json`; en un subagente, también su lista `tools`, siempre que su frontmatter no declare `mcpServers`, que suma el servidor completo. Se comprueba intentando la operación. `Proceso` la sostiene una instrucción de este archivo: no se comprueba, y un prompt que la contradiga la rompe.
 
 **El `allowed-tools` del frontmatter no sostiene ninguna de las dos**: autoriza de antemano lo que lista y no impide usar lo demás.
 

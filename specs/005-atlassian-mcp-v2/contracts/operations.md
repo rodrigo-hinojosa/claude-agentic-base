@@ -95,7 +95,7 @@ Cambios en `.claude/contracts/write-plan.md`. La marca, el delimitador y el coma
 
 | Fila | Herramientas admitidas | Cambios en los invariantes |
 | --- | --- | --- |
-| `board-gestion` | `createJiraIssue`, `transitionJiraIssue`, `editJiraIssue` | El plan porta id y nombre del tipo, con la comprobación de nombre único |
+| `board-gestion` | `createJiraIssue`, `transitionJiraIssue`, `editJiraIssue` | El plan porta id y nombre del tipo, con la comprobación de nombre único. En una edición, también el valor del campo al componer: si cambió, el ejecutor aborta (agregado en T034, por FR-010) |
 | `board-secundario` | `createJiraIssue`, `transitionJiraIssue` | Lo mismo |
 | `confluence` | `createConfluenceContent`, `updateConfluenceContent`, vía `confluence-docs` | Versión esperada, formato y padre al crear, instrucciones del espacio transcritas |
 

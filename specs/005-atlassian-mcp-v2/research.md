@@ -161,7 +161,7 @@ Las 58 menciones a nombres retirados están en 11 archivos, contadas con el coma
 | `skills/development-repositories/examples/sync-report.md` | 2 | 28, 31 | Consulta de versión |
 | `skills/development-repositories/examples/source-section-fixture.md` | 2 | 52, 56 | Solo el nombre |
 | `skills/visual-docs/SKILL.md` | 0 | 100 | Una restricción |
-| `agents/product-owner.md` | 4 | 4, 27 | Lista `tools` |
+| `agents/product-owner.md` | 4 | 4, 24 | Lista `tools` |
 | `agents/developer.md` | 3 | 4, 54, 58 | Lista `tools`; qué sostiene `Permisos` en un agente |
 | `agents/atlassian-executor.md` | 6 | 4, 33, 35, 42, 47 | Lista `tools`; confirmación por operación; dos lecturas del sello |
 | `contracts/write-plan.md` | 4 | 24, 36-40, 55-64, 70 | Catálogo, invariantes y frontera |

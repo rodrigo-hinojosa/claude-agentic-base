@@ -97,7 +97,7 @@ Deja el espacio de trabajo local utilizable. Tiene **tres operaciones** y cada u
 | Operación | Script | Qué hace |
 | --- | --- | --- |
 | Preparar | [`scripts/prepare-workspace.sh`](scripts/prepare-workspace.sh) | Clona los repositorios del catálogo que faltan en la raíz de clones |
-| Actualizar | [`scripts/update-workspace.sh`](scripts/update-workspace.sh) | Avanza los clones limpios contra su upstream, y salta los demás nombrándolos |
+| Actualizar | [`scripts/update-workspace.sh`](scripts/update-workspace.sh) | Avanza los clones limpios contra su upstream, solo si ese upstream sale del remoto del catálogo. Los demás los salta o los informa como error, nombrándolos |
 | Estado | [`scripts/workspace-status.sh`](scripts/workspace-status.sh) | Lee presencia, rama, limpieza y situación respecto del remoto, sin operar nada |
 
 Las dos últimas son **envoltorios de una línea** sobre [`scripts/run-across-repos.sh`](scripts/run-across-repos.sh), el ejecutor de verbos cerrados. Mantenerlas como implementaciones separadas dejaría dos lecturas del mismo estado divergiendo en silencio.

@@ -62,6 +62,10 @@
 #       columna Limpieza. Lo consume el verbo pull, que salta por defecto cuando
 #       hay archivos sin seguimiento y solo avanza con --allow-untracked.
 #
+#   repo_upstream_remote <dir>
+#       <nombre del remoto que sigue la rama actual> | . | (cadena vacía)
+#       Un punto indica que la rama sigue a otra rama local.
+#
 #   repo_remote_refs <dir>
 #       Una línea "<refname> <objectname>" por referencia bajo refs/remotes, en
 #       el orden estable de for-each-ref; nada si no se pudo leer. Sirve para
@@ -373,6 +377,27 @@ repo_upstream_ref() {
     return 0
 }
 
+# Remoto del que sale el upstream de la rama actual. Se lee del propio upstream y
+# no del nombre `origin`, que es solo una convención.
+repo_upstream_remote() {
+    if ! _repo_arg_ok repo_upstream_remote "${1:-}"; then
+        printf '%s\n' ''
+        return 0
+    fi
+
+    _ru_rem_rama=''
+    _ru_rem_rama=$(repo_git "$1" symbolic-ref --quiet HEAD 2>/dev/null) || _ru_rem_rama=''
+    if [ -z "$_ru_rem_rama" ]; then
+        printf '%s\n' ''
+        return 0
+    fi
+
+    _ru_rem_out=''
+    _ru_rem_out=$(repo_git "$1" for-each-ref --format='%(upstream:remotename)' "$_ru_rem_rama" 2>/dev/null) || _ru_rem_out=''
+    printf '%s\n' "$_ru_rem_out"
+    return 0
+}
+
 repo_upstream_status() {
     if ! _repo_arg_ok repo_upstream_status "${1:-}"; then
         printf '%s\n' 'desconocido'
@@ -474,7 +499,7 @@ case "${0##*/}" in
         printf '%s\n' ''
         printf '%s\n' 'Expone: repo_git, repo_git_available, repo_presence, repo_presence_detail,'
         printf '%s\n' '        repo_branch, repo_cleanliness, repo_change_kind, repo_upstream_ref,'
-        printf '%s\n' '        repo_upstream_status, repo_remote_refs.'
+        printf '%s\n' '        repo_upstream_remote, repo_upstream_status, repo_remote_refs.'
         exit 0
         ;;
 esac

@@ -139,6 +139,8 @@ VERBOS (conjunto cerrado; el argv que llega a git es fijo por verbo)
               acuse del comando.
     pull      Nunca se ejecuta como `git pull`. Se descompone en fetch,
               evaluación del estado y `merge --ff-only` contra el upstream.
+              Exige que el upstream de la rama salga del remoto del catálogo, y
+              trae referencias solo de ese remoto.
     branch    Resuelve la rama con `git symbolic-ref --short HEAD`, que responde
               sobre un repositorio sin commits donde `rev-parse --abbrev-ref`
               falla con código 128.
@@ -489,6 +491,7 @@ operar_fetch() {
 # la skill no controla.
 operar_pull() {
     _op_dir="$1"
+    _op_link="$2"
 
     # 1. Cambios sin guardar sobre archivos versionados: no se intenta siquiera.
     #    Es una garantía central del diseño de la skill y la regla 2 del
@@ -507,39 +510,51 @@ operar_pull() {
             ;;
     esac
 
-    # 2. Divergente ANTES de intentar nada. Un fetch no deshace una divergencia,
-    #    y resolverla es merge o rebase, decisión de una persona.
-    if [ "$(repo_upstream_status "$_op_dir")" = 'divergente' ]; then
-        RESULTADO='saltado (divergente)'
-        return 0
-    fi
-
-    # 3. Sin upstream configurado no hay contra qué avanzar. Un repositorio sin
+    # 2. Sin upstream configurado no hay contra qué avanzar. Un repositorio sin
     #    commits cae acá también, porque @{upstream} no resuelve.
     if [ -z "$(repo_upstream_ref "$_op_dir")" ]; then
         RESULTADO='saltado (sin upstream)'
         return 0
     fi
 
-    if [ "$DRY_RUN" -eq 1 ]; then
-        RESULTADO='sin cambios'
-        DETALLE='ejecutaría: git fetch --all y, si quedara atrasado, git merge --ff-only @{upstream}'
+    # 3. El upstream tiene que salir del remoto del catálogo. guardia_remoto solo
+    #    comprueba que ALGÚN remoto corresponda, y el avance rápido integra lo que
+    #    traiga el upstream: sin esto, un clon con un segundo remoto avanzaba
+    #    hacia commits ajenos y el reporte decía `actualizado`. Va antes que la
+    #    divergencia, que contra un remoto ajeno no significa nada.
+    if [ "$(repos_veredicto_upstream "$_op_dir" "$_op_link")" != 'corresponde' ]; then
+        RESULTADO='error: el upstream de la rama no corresponde al remoto del catálogo'
+        return 0
+    fi
+    _op_remoto=$(repo_upstream_remote "$_op_dir")
+
+    # 4. Divergente ANTES de intentar nada. Un fetch no deshace una divergencia,
+    #    y resolverla es merge o rebase, decisión de una persona.
+    if [ "$(repo_upstream_status "$_op_dir")" = 'divergente' ]; then
+        RESULTADO='saltado (divergente)'
         return 0
     fi
 
-    # 4. fetch, con relectura.
+    if [ "$DRY_RUN" -eq 1 ]; then
+        RESULTADO='sin cambios'
+        DETALLE='ejecutaría: git fetch del remoto del catálogo y, si quedara atrasado, git merge --ff-only @{upstream}'
+        return 0
+    fi
+
+    # 5. fetch, con relectura. Solo del remoto comprobado: con --all, otro remoto
+    #    puede escribir en las mismas referencias que sigue la rama.
     _op_antes=''
     _op_antes=$(repo_remote_refs "$_op_dir") || _op_antes=''
 
     OPERADO=1
     _op_rc=0
-    repo_git "$_op_dir" fetch --all >/dev/null 2>&1 || _op_rc=$?
+    repo_git "$_op_dir" fetch -- "$_op_remoto" >/dev/null 2>&1 || _op_rc=$?
     if [ "$_op_rc" -ne 0 ]; then
         RESULTADO="error: git fetch terminó con código $_op_rc"
         return 0
     fi
 
-    # 5. Reevaluación después del fetch: la divergencia puede nacer acá, cuando
+    # 6. Reevaluación después del fetch: la divergencia puede nacer acá, cuando
     #    el repositorio estaba adelantado y el remoto trajo commits propios.
     _op_estado=$(repo_upstream_status "$_op_dir")
     case "$_op_estado" in
@@ -557,7 +572,7 @@ operar_pull() {
             ;;
     esac
 
-    # 6. Avance rápido, con el destino explícito. `git merge --ff-only` sin
+    # 7. Avance rápido, con el destino explícito. `git merge --ff-only` sin
     #    argumento resuelve el upstream por configuración; nombrarlo evita
     #    depender de esa resolución implícita.
     _op_rc=0
@@ -659,7 +674,7 @@ while IFS= read -r REPO; do
             branch) aviso_remoto_lectura "$REPO" "$DIR"; operar_branch "$DIR" ;;
             log)    aviso_remoto_lectura "$REPO" "$DIR"; operar_log "$DIR" ;;
             fetch)  if guardia_remoto "$REPO" "$DIR"; then operar_fetch "$DIR"; fi ;;
-            pull)   if guardia_remoto "$REPO" "$DIR"; then operar_pull "$DIR"; fi ;;
+            pull)   if guardia_remoto "$REPO" "$DIR"; then operar_pull "$DIR" "$(repos_link_of "$REPO")"; fi ;;
         esac
 
         # Regla 1 del contrato: todo campo se lee del repositorio real DESPUÉS de

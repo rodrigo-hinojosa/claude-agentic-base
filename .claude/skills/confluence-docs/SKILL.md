@@ -179,19 +179,21 @@ En ambos casos, el contenido a publicar cumple el estándar de `rules.md` como s
 
 ## Reglas de operación de la propia skill
 
-- **Least privilege**: usa `Write`/`Edit` solo cuando el usuario pida materializar un archivo local; usa `createConfluenceContent`/`updateConfluenceContent` solo en modo publicar con gate. No figuran en `allowed-tools` a propósito: listarlas ahí las autorizaría de antemano, sin pedir confirmación. El resto de las operaciones son de solo lectura. La skill no declara herramientas de borrado de páginas.
+- **Least privilege**: usa `Write`/`Edit` solo cuando el usuario pida materializar un archivo local; usa `createConfluenceContent`/`updateConfluenceContent` solo en modo publicar con gate. No figuran en `allowed-tools` a propósito: listarlas ahí las autorizaría de antemano, sin pedir confirmación. El resto de las operaciones son de solo lectura. La skill no borra ni archiva páginas: lo bloquea `.claude/settings.json`.
 
 ### Qué sostiene cada restricción
 
 | Restricción | Garantía |
 | --- | --- |
-| **No borrar páginas de Confluence** | **Permisos** — ninguna herramienta de borrado está declarada |
-| No escribir en Jira | **Permisos** — ninguna herramienta de Jira está declarada |
+| **No borrar páginas de Confluence** | **Permisos** — las reglas `deny` de borrado y archivo en `.claude/settings.json`. Quien copie la skill sin ese archivo pierde el bloqueo |
+| No escribir en Jira | **Proceso** — las herramientas de Jira están disponibles aunque no figuren en `allowed-tools`. La regla `ask` de `.claude/settings.json` pide confirmar crear, editar y mover issues |
 | Usar `Write`/`Edit` solo a pedido | **Proceso** — **están** declaradas, porque materializar un archivo local es una operación legítima de esta skill |
-| Publicar solo en modo publicar y con gate | **Proceso** — `createConfluencePage` y `updateConfluencePage` **están** declaradas, porque publicar es uno de los cuatro modos |
+| Publicar solo en modo publicar y con gate | **Proceso** — `createConfluenceContent` y `updateConfluenceContent` están disponibles, porque publicar es uno de los cuatro modos. La regla `ask` pide confirmar cada llamada, pero no comprueba que hubo gate |
 | No degradar en silencio ante fallo de acceso | **Proceso** — ninguna herramienta lo impediría |
 
 > **Las dos últimas de proceso son las restricciones centrales de esta skill, y ninguna está respaldada por permisos.** Lo que las sostiene es el gate: cada escritura muestra antes lo exacto que hará y espera aprobación explícita. Al auditar esta skill hay que decirlo así, sin presentarlas como garantía de permisos.
+>
+> **`allowed-tools` no sostiene ninguna restricción**: autoriza de antemano lo que lista y no impide usar lo demás. El bloqueo real es una regla `deny`, y vale solo para el servidor con alias `atlassian`.
 
 - **Acceso en vivo**: ante fallo de acceso a Confluence, detente, declara la falta de acceso y ofrece operar sobre archivo o texto pegado; nunca degradar en silencio.
 - **Nunca** proponer `git push`/`merge`/PR-merge sin confirmación explícita (regla 15), aunque el entregable generado sea sobre ese tema.

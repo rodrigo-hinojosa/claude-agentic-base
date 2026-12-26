@@ -97,7 +97,7 @@ Proporciona un enlace o ruta directa a `index.html`, un mapa breve de páginas, 
 
 | Restricción | Garantía |
 | --- | --- |
-| No tocar Confluence ni Jira | **Permisos** — ninguna herramienta de Atlassian está declarada en `allowed-tools` |
+| No tocar Confluence ni Jira | **Proceso** — `allowed-tools` no impide usar lo que no lista. Lo sostiene esta instrucción; la regla `ask` de `.claude/settings.json` pide confirmar crear y editar en ambos, no las lecturas |
 | No consultar la red al generar | **Permisos** — no hay `WebFetch` ni `WebSearch` declarados |
 | No sobrescribir un destino con contenido | **Proceso** — lo impone `scaffold_docs.mjs`, y una escritura directa con `Write` lo evadiría |
 | Escribir solo en el destino indicado | **Proceso** — `Write` y `Edit` no están acotados por ruta |

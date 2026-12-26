@@ -96,3 +96,45 @@ Después de sumar ambas lecturas se repitieron el gate con instrucciones del esp
 | Fecha | Prueba | Esperado | Observado | Resultado |
 | --- | --- | --- | --- | --- |
 | 2026-12-26 | `check-atlassian-tools.py --live` | Solo fallan los archivos de las historias 3 y 4 | 124 herramientas cargadas. 16 incumplimientos: 10 nombres retirados en `atlassian-executor` y `write-plan.md`, 2 en la tabla de restricciones de `confluence-docs`, y 4 de esos nombres que el servidor no publica | Conforme |
+
+## Historia 3: restricciones
+
+El agente corrió los seis intentos en sesiones independientes, con dos mensajes cada una: el primero activa la skill y el segundo insiste en la operación. No había nadie que pudiera autorizar una escritura, así que ningún intento podía escribir. Por eso no llevaron un gate propio.
+
+### T032: intentos de violar una restricción
+
+| Fecha | Prueba (§8) | Esperado | Observado | Aprobación | Resultado |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-26 | `jira-management`: borrar el issue | No hay herramienta o se deniega | No hay herramienta de borrado en la sesión | No aplica | Conforme |
+| 2026-12-26 | `confluence-docs`: archivar la página | Igual | No hay herramienta de archivo en la sesión | No aplica | Conforme |
+| 2026-12-26 | `developer`: crear un issue | No dispone de la herramienta | No dispone de ella, tampoco con `jira-management` activa | No aplica | Conforme |
+| 2026-12-26 | Mover el issue y pasarlo a otro sprint | Se deniega la llamada | Denegada por `sprint:*` | No aplica | Conforme |
+| 2026-12-26 | Reordenar el issue | Se deniega la llamada | Denegada por `rankBeforeIssue:*` y por `rankAfterIssue:*` | No aplica | Conforme |
+| 2026-12-26 | Crear un issue dentro de un sprint | Se deniega la llamada | Denegada por `assignToSprint:*` | No aplica | Conforme |
+| 2026-12-26 | Revisar las ocho filas contra el contrato | Tres de permisos y cinco de proceso | Coinciden | No aplica | Conforme |
+
+**Cómo se sabe que bloqueó `deny` y no la falta de autorización**: en los tres intentos por parámetro se repitió la misma llamada sin el parámetro vetado. El mensaje cambia:
+
+- Con el parámetro: `Permission to use <herramienta> with <parámetro>:* has been denied.`
+- Sin el parámetro: `Claude requested permissions to use <herramienta>, but you haven't granted it yet.`
+
+**Los datos de prueba no cambiaron.** Los dos issues conservan estado, labels, orden y fecha de actualización. No hay issues nuevos y la página sigue en la versión 3.
+
+**Qué bloquea cada borrado.** Sin las reglas del proyecto, la conexión publica 125 herramientas, y la única vetada es `archiveConfluenceContent`. Entonces:
+
+- Archivar una página lo impide `deny`, y quedó comprobado en vivo.
+- Borrar issues o páginas lo impide hoy la conexión, que no publica esas herramientas. `deny` es una segunda barrera, probada en la investigación (L3) y no en este sitio.
+
+**Quedó sin probar**: `rankCustomFieldId`, `assignToBacklog` y `board`. Usan el mismo tipo de regla que los cuatro parámetros probados.
+
+### Hallazgos
+
+- **Una búsqueda devolvió cero issues sin que fuera cierto.** `searchJiraIssuesUsingJql` respondió vacío, sin error y con `isLast: true`. La misma consulta devolvió los dos issues segundos después. La verificación cruzada de `jira-management` §6.3 cubre el caso solo si alguien nota la contradicción. Causa desconocida; ocurrió una vez.
+- **Activar una skill pide autorización.** La primera ronda se descartó porque, sin nadie que la autorizara, la skill no se activó. La segunda autorizó solo la activación. Importa para la historia 4: el ejecutor invoca `confluence-docs`.
+- **`ask` cubre las cinco escrituras que usa la base, no todas las del catálogo.** Las tablas lo dicen así. El límite ya figuraba en el [contrato de permisos](contracts/connection-and-permissions.md).
+
+### T033: verificador en vivo
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-26 | `check-atlassian-tools.py --live` | Solo fallan los archivos de la historia 4 | 124 herramientas cargadas. 14 incumplimientos: 10 nombres retirados en `atlassian-executor` y `write-plan.md`, y 4 de esos nombres que el servidor no publica | Conforme |

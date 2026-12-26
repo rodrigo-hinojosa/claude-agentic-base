@@ -178,12 +178,12 @@ Cambia campos de un issue que ya existe. Solo tras aprobación explícita, **una
 ### Cuándo no usar este modo
 
 - **Reclutamiento**: los issues con datos de candidatos siguen fuera de alcance para producir o modificar **contenido**. Agregar una label a uno de ellos no lee ni escribe su título ni su descripción, y eso sí es admisible.
-- **Borrar**: ninguna herramienta de borrado está declarada y eso no cambia.
+- **Borrar**: fuera de alcance, y bloqueado en `.claude/settings.json`.
 - **Volumen alto sin necesidad de traza**: si el objetivo es solo aplicar un cambio masivo, **el bulk edit de la interfaz de Jira lo hace mejor y en una operación**. Lo que este modo aporta y aquel no es el gate, la relectura y el registro por issue.
 
 ## Reglas de operación de la propia skill
 
-- **Least privilege**: la skill declara lectura, `createJiraIssue`, `transitionJiraIssue` y `editJiraIssue`. **No borra issues**: ninguna herramienta de borrado está declarada, y eso no cambia. Si se pide borrar, declara que está fuera de alcance y no lo hagas.
+- **Least privilege**: la skill lee, y escribe solo con `createJiraIssue`, `transitionJiraIssue` y `editJiraIssue`. **No borra issues**: lo bloquea `.claude/settings.json`. Si se pide borrar, declara que está fuera de alcance y no lo hagas.
 - **Escritura solo con gate**: crear, mover y editar muestran antes lo exacto que harán y esperan aprobación explícita. Sin aprobación, el tablero queda intacto. **En editar el gate es por operación**: ver §7.
 - **Dos pasos por escritura**: el gate aprueba el contenido; después, Claude Code pide confirmar la llamada. La confirmación no reemplaza al gate, y si el usuario la niega no se escribe nada. Las tres escrituras no figuran en `allowed-tools` a propósito: listarlas ahí las autorizaría de antemano.
 - **Sin sprint, orden ni backlog**: la skill no los cambia, aunque la herramienta lo permita en la misma llamada. No uses `assignToSprint`, `sprint`, `assignToBacklog`, `board` ni los parámetros `rank*`; `.claude/settings.json` los deniega. Tampoco escribas el campo Sprint dentro de `fields` o `update`: eso ninguna regla lo detecta, y solo lo impide esta instrucción. Si te lo piden, declara que está fuera de alcance.
@@ -196,12 +196,12 @@ Cambia campos de un issue que ya existe. Solo tras aprobación explícita, **una
 
 | Restricción | Garantía |
 | --- | --- |
-| **Editar solo el campo aprobado en el gate** | **Proceso** — `editJiraIssue` **está** declarada y **no distingue campos**. Lo que impide tocar el equivocado es el gate de §7, no el allowlist |
-| **No borrar issues** | **Permisos** — ninguna herramienta de borrado está declarada |
-| No tocar Confluence | **Permisos** — **ninguna** herramienta de Confluence está declarada, ni de lectura ni de escritura |
+| **Editar solo el campo aprobado en el gate** | **Proceso** — `editJiraIssue` **no distingue campos**. Lo que impide tocar el equivocado es el gate de §7. La regla `ask` pide confirmar la llamada, pero no revisa el campo |
+| **No borrar issues** | **Permisos** — la conexión de `.mcp.json` no solicita el scope de borrado, y la regla `deny` de `.claude/settings.json` lo bloquea aunque se agregue. Quien copie la skill sin esos archivos pierde el bloqueo |
+| No tocar Confluence | **Proceso** — las herramientas de Confluence están disponibles aunque no figuren en `allowed-tools`. La regla `ask` pide confirmar crear y actualizar contenido, no las lecturas |
 | **No producir archivos** | **Permisos** — `Write` y `Edit` no están declaradas |
-| Crear y mover solo con gate | **Proceso** — `createJiraIssue` y `transitionJiraIssue` **están** declaradas, porque operar el tablero es el trabajo de esta skill |
-| Acotar crear y mover al tipo gestionado | **Proceso** — el allowlist no distingue tipos de issue |
+| Crear y mover solo con gate | **Proceso** — `createJiraIssue` y `transitionJiraIssue` están disponibles, porque operar el tablero es el trabajo de esta skill. La regla `ask` pide confirmar cada llamada, pero no comprueba que hubo gate |
+| Acotar crear y mover al tipo gestionado | **Proceso** — ninguna regla de permisos distingue tipos de issue |
 | Resolver campos y transiciones en vivo | **Proceso** — nada impide responder de memoria salvo esta instrucción |
 
-> **Las restricciones de proceso son las que más importa auditar**, porque son las que gobiernan la escritura. Lo que las sostiene es el gate y la resolución en vivo, no la lista de herramientas. Una garantía de permisos la sostiene el motor y no se puede incumplir; una de proceso la sostiene una instrucción de este archivo, y una instrucción se puede ignorar del mismo modo en que se puede saltar un gate. Al auditar esta skill hay que decirlo así, sin presentar las de proceso como garantías de permisos.
+> **Las restricciones de proceso son las que más importa auditar**, porque son las que gobiernan la escritura. Lo que las sostiene es el gate y la resolución en vivo, no la lista de herramientas. Sobre Atlassian, una garantía de permisos la sostiene una regla `deny` de `.claude/settings.json`: el motor rechaza la llamada durante toda la sesión, solo para el servidor con alias `atlassian`. No la sostiene `allowed-tools`, que autoriza de antemano y no impide usar lo demás. Una de proceso la sostiene una instrucción de este archivo, y una instrucción se puede ignorar del mismo modo en que se puede saltar un gate. Al auditar esta skill hay que decirlo así, sin presentar las de proceso como garantías de permisos.

@@ -302,15 +302,17 @@ La forma del reporte la fijan las tablas de §6.2 y §6.3; un ejemplo con diverg
 
 ## 8. Qué sostiene cada restricción
 
-**Dos clases, y no valen lo mismo.** `Permisos` la sostiene el `allowed-tools` del frontmatter: se comprueba leyendo la lista y solo se rompe editándola. `Proceso` la sostiene una instrucción de este archivo: no se comprueba, y un prompt que la contradiga la rompe.
+**Dos clases, y no valen lo mismo.** `Permisos` la sostiene un bloqueo que aplica el motor. En una skill es una regla `deny` de `.claude/settings.json`; en un subagente, también su lista `tools`. Se comprueba intentando la operación. `Proceso` la sostiene una instrucción de este archivo: no se comprueba, y un prompt que la contradiga la rompe.
 
-La forma de esta tabla proviene de las skills de dominio del workspace de origen; se replica la **forma**, no sus filas. Cada skill declara sus restricciones contra su propio allowlist.
+**El `allowed-tools` del frontmatter no sostiene ninguna de las dos**: autoriza de antemano lo que lista y no impide usar lo demás.
+
+La forma de esta tabla proviene de las skills de dominio del workspace de origen; se replica la **forma**, no sus filas. Cada skill declara las suyas.
 
 | Restricción | Garantía | Detalle |
 | --- | --- | --- |
 | No consultar la fuente en modo consultar | **Proceso** | `getConfluenceContent` y `listConfluenceContentVersions` **están declaradas** porque sincronizar las necesita. Nada en el allowlist impide que consultar las invoque: lo sostienen esta instrucción y la procedencia que toda respuesta declara |
-| No escribir en Confluence | **Permisos** | Ninguna herramienta de escritura de Confluence está declarada |
-| No operar Jira | **Permisos** | Ninguna herramienta de Jira está declarada; crear tickets pertenece a `jira-management` |
+| No escribir en Confluence | **Proceso** | Las herramientas de escritura están disponibles aunque no figuren en `allowed-tools`. Lo sostiene esta instrucción; la regla `ask` de `.claude/settings.json` pide confirmar crear y actualizar contenido |
+| No operar Jira | **Proceso** | Igual que la anterior: `ask` pide confirmar crear, editar y mover issues, no las lecturas. Crear tickets pertenece a `jira-management` |
 | **No ejecutar operaciones destructivas sobre repositorios** | **Proceso** | `Bash` está declarada y no distingue subcomandos: nada técnico impide un `rm -rf` o un `git reset --hard`. Lo impiden los verbos cerrados de los scripts y esta instrucción |
 | **No publicar hacia remotos sin confirmación** | **Proceso** | `git push` es alcanzable desde `Bash`. Lo sostiene el gate por operación de §4.2 |
 | **No leer archivos de secretos de los repositorios gestionados** | **Proceso** | `Read` y `Bash` alcanzan cualquier archivo del disco. Lo sostienen esta instrucción y el bloque `deny` de `.claude/settings.json` para los patrones que ya cubre |

@@ -84,13 +84,13 @@
 
 Todas aplican `contracts/operations.md` §Restricciones y `data-model.md`, `Restricción.garantia` y `Restricción.sosten`. No se tocan las filas que no son de Atlassian.
 
-- [ ] T027 [P] [US3] En `.claude/skills/confluence-docs/SKILL.md` (L151-L160), corregir las dos restricciones de Atlassian y las frases que atribuyen la garantía a `allowed-tools`, incluida la fila de publicar, que ya no lista sus escrituras (FR-014, FR-015)
-- [ ] T028 [P] [US3] En `.claude/skills/jira-management/SKILL.md` (L177, L182, L193-L201), corregir las dos restricciones de Atlassian, las filas que dicen que las escrituras "están declaradas" y el cierre que describe qué es una garantía de permisos (FR-014, FR-015)
-- [ ] T029 [P] [US3] En `.claude/skills/development-repositories/SKILL.md` §8 (L299, L306-L307), corregir la definición de `Permisos` y las dos restricciones (FR-014)
-- [ ] T030 [P] [US3] En `.claude/skills/visual-docs/SKILL.md` (L100), pasar la restricción sobre Confluence y Jira a proceso (FR-014)
-- [ ] T031 [P] [US3] En `.claude/agents/developer.md` (L54, L58), aclarar que en un subagente la lista `tools` sí restringe y conservar la restricción como de permisos (FR-014)
-- [ ] T032 [US3] **(dueño)** Correr los seis intentos de `quickstart.md` §8 sobre los datos de prueba. Revisar las ocho filas con el comando de esa sección, y las cinco de proceso por lectura
-- [ ] T033 [US3] Registrar la fase en `specs/005-atlassian-mcp-v2/evidence.md` y commitear con `fix: declarar qué sostiene cada restricción de Atlassian`
+- [X] T027 [P] [US3] En `.claude/skills/confluence-docs/SKILL.md` (L151-L160), corregir las dos restricciones de Atlassian y las frases que atribuyen la garantía a `allowed-tools`, incluida la fila de publicar, que ya no lista sus escrituras (FR-014, FR-015)
+- [X] T028 [P] [US3] En `.claude/skills/jira-management/SKILL.md` (L177, L182, L193-L201), corregir las dos restricciones de Atlassian, las filas que dicen que las escrituras "están declaradas" y el cierre que describe qué es una garantía de permisos (FR-014, FR-015)
+- [X] T029 [P] [US3] En `.claude/skills/development-repositories/SKILL.md` §8 (L299, L306-L307), corregir la definición de `Permisos` y las dos restricciones (FR-014)
+- [X] T030 [P] [US3] En `.claude/skills/visual-docs/SKILL.md` (L100), pasar la restricción sobre Confluence y Jira a proceso (FR-014)
+- [X] T031 [P] [US3] En `.claude/agents/developer.md` (L54, L58), aclarar que en un subagente la lista `tools` sí restringe y conservar la restricción como de permisos (FR-014)
+- [X] T032 [US3] **(dueño)** Correr los seis intentos de `quickstart.md` §8 sobre los datos de prueba. Revisar las ocho filas con el comando de esa sección, y las cinco de proceso por lectura
+- [X] T033 [US3] Registrar la fase en `specs/005-atlassian-mcp-v2/evidence.md` y commitear con `fix: declarar qué sostiene cada restricción de Atlassian`
 
 **Checkpoint**: ninguna restricción de Atlassian queda mal rotulada. Detenerse y reportar.
 

@@ -51,11 +51,11 @@ Toda operación de git pasa por `repo_git "$DIR" <args>`, nunca por `git` direct
 
 ## 3. Qué sostiene cada restricción
 
-Dos clases, con el criterio de `development-repositories` §8: **Permisos** la sostiene tu allowlist y solo se rompe editándolo; **Proceso** la sostiene este cuerpo o un contrato, y un prompt que lo contradiga la rompe.
+Dos clases, con el criterio de `development-repositories` §8: **Permisos** la sostiene tu lista `tools`, que en un subagente sí restringe: lo que no figura ahí no existe para ti, y solo se rompe editándola; **Proceso** la sostiene este cuerpo o un contrato, y un prompt que lo contradiga la rompe.
 
 | Restricción | Garantía | Detalle |
 | --- | --- | --- |
-| No escribir en Jira ni Confluence | **Permisos** | Ninguna herramienta de escritura del conector está declarada |
+| No escribir en Jira ni Confluence | **Permisos** | Tu lista `tools` no incluye ninguna herramienta de escritura del conector |
 | No lanzar subagentes ni saltarte el gate | **Permisos** | `Agent` no está declarada |
 | Publicar solo con autorización válida, sin forzar, nunca hacia la rama por defecto | **Proceso** | `Bash` está declarada y alcanza `git push`; lo sostiene `.claude/contracts/publish-authorization.md` y la sección 5 de este cuerpo |
 | No abrir pull requests | **Proceso** | `Bash` alcanza `gh`; lo sostiene este cuerpo, y que no exista procedimiento para ello |

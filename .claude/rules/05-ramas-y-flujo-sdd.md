@@ -25,7 +25,7 @@ Donde el hosting lo permita, conviene respaldar esta convención con **protecci�
 
 Rige para todo trabajo que deba recorrer el flujo spec-kit según la sección anterior. Cada paso lo inicia el dueño del repositorio de forma deliberada: el agente ejecuta la fase invocada, se detiene y espera. Nunca recorre el flujo por su cuenta.
 
-- **Qué inicia una fase**: solo el comando del paso escrito por el dueño (`/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-implement`). Una invocación ejecuta una sola fase. Lo mismo rige para los comandos auxiliares del motor: `/speckit-analyze`, `/speckit-checklist`, `/speckit-converge`, `/speckit-taskstoissues` y `/speckit-constitution`.
+- **Qué inicia una fase**: solo el comando del paso escrito por el dueño (`/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-implement`). Una invocación ejecuta una sola fase. Lo mismo rige para los comandos auxiliares del motor: `/speckit-analyze`, `/speckit-checklist`, `/speckit-converge` y `/speckit-constitution`.
 - **Un pedido en lenguaje natural no inicia una fase**: "ejecuta el plan" se responde con el comando que corresponde escribir. El agente no invoca esas skills por su cuenta, tampoco a través de la herramienta Skill.
 - **Al cerrar una fase**, el agente reporta el resultado y nombra el comando siguiente, sin ejecutarlo. Una confirmación genérica ("ok", "sigue", "dale", "hazlo todo") no inicia ninguna fase.
 - **Dentro de `/speckit-implement`**, el gate baja a cada fase de `tasks.md`: Setup y Foundational, cada historia de usuario, Polish. Al cerrar una (tareas marcadas, verificación y commit), el agente se detiene; la siguiente arranca con una nueva invocación de `/speckit-implement`.

@@ -21,7 +21,7 @@ Con este orden, insertar la marca de aprobación nunca altera el contenido que e
 Este contrato es la **autoridad única** de estas cuatro entidades (consolidadas aquí en la portación; ver `specs/002-portar-agentes/data-model.md` para el diseño):
 
 - **PlanDeEscritura**: el documento completo, con las secciones en el orden fijo de arriba. Estados: borrador → sellado (la sesión principal inserta la marca tras el gate) → ejecutado o rehusado.
-- **Operacion**: unidad atómica de escritura — par sistema+herramienta del catálogo, más el payload completo y literal (título, descripción, campos, labels, assignee, cuerpo de página, versión esperada según aplique). Lo que no está en el payload no existe para el ejecutor.
+- **Operacion**: unidad atómica de escritura — par sistema+herramienta del catálogo, más el payload completo y literal (título, descripción, campos, labels, assignee, cuerpo de página y su formato, según aplique) y los invariantes de su fila. Todo va dentro de `## Operaciones`, para que el hash lo cubra. Lo que no está en la operación no existe para el ejecutor.
 - **MarcaDeAprobacion**: sección `## Aprobación` con cuatro campos obligatorios — `fecha`, `aprobacion` (cita de la aprobación del usuario), `alcance` (siempre total, `operaciones 1-N`), `hash` (SHA-256 de la sección de operaciones).
 - **ReporteDeEjecucion**: resultado por operación — `ejecutada` con el dato real leído del sistema, `abortada` con motivo y estado observado, o `no ejecutada` (posterior a un aborto). Es el artefacto durable del flujo.
 
@@ -33,11 +33,15 @@ Las filas son **plantilla**: los identificadores de tablero y sus invariantes so
 
 | Sistema | Herramientas admitidas | Invariantes que el plan porta | Fuente citada |
 | --- | --- | --- | --- |
-| `board-gestion` (id: `Pendiente de configurar`) | `createJiraIssue`, `transitionJiraIssue`, `editJiraIssue` | Tipo de issue fijado **por id** (parámetro de `jira-management`); assignee con `accountId` resuelto según el procedimiento del proyecto; label de gestión del proyecto en todo issue nuevo, si el proyecto la define; estado origen esperado en toda transición | skill `jira-management`, secciones "Modo CREAR" y "Modo MOVER" — el gate que ahí se define no se replica acá, se cita |
-| `board-secundario` (opcional; id: `Pendiente de configurar`) | `createJiraIssue`, `transitionJiraIssue` | Tipo de issue por id; pertenencia por la **épica ancla** del tablero, que **nunca** es destino de escritura; sin editar ni borrar | la skill de dominio que el proyecto defina para ese tablero |
-| `confluence` | `createConfluencePage`, `updateConfluencePage`, invocadas siguiendo las instrucciones de `confluence-docs` (modo publicar) cargadas vía `Skill` — no por protocolo propio del hijo | Versión esperada de la página en toda actualización; espacio configurado del proyecto (parámetro de `confluence-docs`) | skill `confluence-docs`, modo publicar |
+| `board-gestion` (id: `Pendiente de configurar`) | `createJiraIssue`, `transitionJiraIssue`, `editJiraIssue` | Nombre e **id** del tipo de issue (parámetro de `jira-management`), comprobado que el proyecto tiene un solo tipo con ese nombre; assignee con `accountId` resuelto según el procedimiento del proyecto; label de gestión del proyecto en todo issue nuevo, si el proyecto la define; estado origen esperado en toda transición; en toda edición, el valor del campo al componer y el valor nuevo completo | skill `jira-management`, secciones "Modo CREAR", "Modo MOVER" y "Modo EDITAR" — el gate que ahí se define no se replica acá, se cita |
+| `board-secundario` (opcional; id: `Pendiente de configurar`) | `createJiraIssue`, `transitionJiraIssue` | Nombre e id del tipo de issue, con la misma comprobación; pertenencia por la **épica ancla** del tablero, que **nunca** es destino de escritura; sin editar ni borrar | la skill de dominio que el proyecto defina para ese tablero |
+| `confluence` | `createConfluenceContent`, `updateConfluenceContent`, invocadas siguiendo las instrucciones de `confluence-docs` (modo publicar) cargadas vía `Skill` — no por protocolo propio del hijo | Espacio configurado del proyecto (parámetro de `confluence-docs`); al actualizar, la versión sellada; al crear, el formato (`contentType: page`) y la página padre; en ambos casos, las instrucciones del espacio transcritas, o la constancia de que no tiene | skill `confluence-docs` §6, modo publicar |
 
-**Confluence se ejecuta invocando la skill, no reimplementando su protocolo.** Para el destino `confluence` el hijo invoca `confluence-docs` (modo publicar) en vez de llamar `createConfluencePage`/`updateConfluencePage` directamente — así el estándar de contenido y de verificación de versión que rige es siempre el de la skill, sin mantener dos descripciones que puedan divergir. La "aprobación explícita" que ese modo exige **ya está satisfecha** por la marca de este contrato: el usuario aprobó el contenido exacto al sellar el hash (verificado en el protocolo previo del hijo), así que el hijo no le pregunta de nuevo al invocar la skill — continúa directo al paso de reverificar versión y al de escribir. `confluence-docs` documenta esta misma equivalencia en su propio modo publicar.
+**Fuera de catálogo.** El hijo rehúsa la operación, con su motivo, si nombra una herramienta de v1 o si su payload cambia el sprint, el orden o el backlog, también cuando trae el campo Sprint dentro de `fields`.
+
+**El sistema pide confirmar cada escritura.** Es un paso distinto de la marca: la marca aprueba el contenido y la confirmación autoriza la llamada. Si el usuario la niega, la operación queda `abortada` y las siguientes, `no ejecutada`.
+
+**Confluence se ejecuta invocando la skill, no reimplementando su protocolo.** Para el destino `confluence` el hijo invoca `confluence-docs` (modo publicar) en vez de llamar `createConfluenceContent`/`updateConfluenceContent` directamente — así el estándar de contenido y el sello de página que rigen son siempre los de la skill (§6.1), sin mantener dos descripciones que puedan divergir. La "aprobación explícita" que ese modo exige **ya está satisfecha** por la marca de este contrato: el usuario aprobó el contenido exacto al sellar el hash (verificado en el protocolo previo del hijo), así que el hijo no le pregunta de nuevo al invocar la skill — continúa directo al bloque "Al escribir" de su §6.1, o al paso de crear de su §6.2. `confluence-docs` documenta esta misma equivalencia en su propio modo publicar.
 
 ## Marca de aprobación
 
@@ -60,14 +64,18 @@ sed -n '/^## Operaciones$/,/^<!-- end-operations -->$/p' <plan.md> | shasum -a 2
 | La ruta de dos saltos hacia un destino aprobado (p. ej. Para hacer → En progreso → Realizado) | Transición condicional que no cumple su condición |
 | Metadatos técnicos derivables del payload aprobado (ids de campo, formato de fecha del conector) | Campo obligatorio nuevo sin valor derivable del payload aprobado |
 | — | Assignee rechazado por el board |
-| — | Versión de página distinta de la esperada |
+| — | Tipo de issue ambiguo: ninguno o varios con ese nombre, o un id distinto del que porta el plan |
+| — | En una edición, valor actual del campo distinto del que registró el plan |
+| — | Versión de página distinta de la sellada, token rechazado o borrador ajeno sin publicar |
+| — | Instrucciones del espacio distintas de las transcritas |
+| — | Confirmación del sistema negada |
 | — | Datos personales de terceros o secretos detectados en el plan (segunda barrera; la primera es que el padre no debe producirlos) |
 
 Nunca inventa contenido: título, descripción, assignee, labels, estado destino y cuerpo de página son intocables.
 
 ## Reporte de ejecución
 
-Por operación, con el dato real leído del sistema después de ejecutar: clave creada, estado final del issue tras la transición (leído con una consulta, no asumido del resultado de la herramienta), versión resultante de la página. Ejecución parcial: las operaciones posteriores a un aborto se listan como no ejecutadas. El reporte es el artefacto durable del flujo.
+Por operación, con el dato real leído del sistema después de ejecutar: clave creada e id de su tipo, estado final del issue tras la transición (leído con una consulta, no asumido del resultado de la herramienta), valor del campo editado, versión resultante de la página. Si lo leído no es lo aprobado, la operación se informa como `abortada`, con lo que quedó escrito; no se corrige ni se borra. Ejecución parcial: las operaciones posteriores a un aborto se listan como no ejecutadas. El reporte es el artefacto durable del flujo.
 
 ## Conducta ante conector caído o no autorizado
 

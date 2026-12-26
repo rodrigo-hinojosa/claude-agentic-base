@@ -49,10 +49,10 @@
 
 ## 4. Cómo se usa
 
-El modo sincronizar lee la fuente con `getConfluencePage`. Para ejercitar **el parser** sin conector, se le entrega este archivo como cuerpo de la página en vez de la respuesta de la herramienta, y se comprueba el reporte contra la tabla de §3.
+El modo sincronizar lee la fuente con `getConfluenceContent`. Para ejercitar **el parser** sin conector, se le entrega este archivo como cuerpo de la página en vez de la respuesta de la herramienta, y se comprueba el reporte contra la tabla de §3.
 
 **Lo que esta prueba NO cubre**, y va dicho para que nadie la lea como cobertura completa:
 
-- **La lectura en vivo**, incluida la resolución del número de versión con `searchConfluenceUsingCql`. El encabezado del reporte que salga de acá no trae versión real.
+- **La lectura en vivo**, incluida la resolución del número de versión con `listConfluenceContentVersions`. El encabezado del reporte que salga de acá no trae versión real.
 - **El tercer resultado** (`No se pudo contrastar`), que exige un conector caído y no un archivo.
 - **La localización de la tabla por encabezados dentro de una página completa**: este archivo trae la tabla aislada, no el cuerpo entero de la página fuente con sus otras secciones.

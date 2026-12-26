@@ -25,13 +25,13 @@ Distinguirlo importa porque el defecto que esta skill persigue es el contrario: 
 
 Los tres bloques traen la **versión de la página leída**, porque es lo que permite a quien lee el reporte saber contra qué se comparó. Un encabezado sin versión real deja el reporte sin punto de comparación.
 
-**La medición vive en [`provenance.md`](../provenance.md) §3 y acá se reproduce declarándolo** — réplica declarada de la portación, 07-09-2026 (feature `002-portar-agentes`); la medición se hizo en el workspace de origen: `getConfluencePage` con `contentFormat: markdown` **no devuelve el número de versión** —entrega `lastModified` en forma relativa—, así que la versión se resuelve con una segunda consulta liviana que no trae el cuerpo:
+**La medición vive en [`provenance.md`](../provenance.md) §3 y acá se reproduce declarándolo** — réplica declarada de la portación, 07-09-2026 (feature `002-portar-agentes`); la medición se hizo en el workspace de origen, sobre Atlassian MCP v1: la lectura de la página en markdown **no devolvía el número de versión** —entregaba `lastModified` en forma relativa—. Por eso la versión se lee aparte y antes que el cuerpo, con una consulta liviana. Sobre v2, desde la feature `005-atlassian-mcp-v2`, es esta:
 
 ```text
-searchConfluenceUsingCql(cql = "id = <id-pagina>", expand = "content.version")
+listConfluenceContentVersions(cloudId, contentId = "<id-pagina>", limit = 1)
 ```
 
-En el tercer resultado la versión también aparece, pero solo cuando esa segunda consulta sí respondió. Si lo que falló fue el acceso a la página entera, la línea `Fuente:` lo dice con `versión no resuelta` en vez de inventar un número.
+En el tercer resultado la versión también aparece, pero solo cuando esa consulta sí respondió. Si lo que falló fue el acceso a la página entera, la línea `Fuente:` lo dice con `versión no resuelta` en vez de inventar un número.
 
 ---
 
@@ -41,7 +41,7 @@ El contraste corrió completo sobre las doce filas de la tabla y no halló difer
 
 ```text
 Sincronización — 07-09-2026 09:14
-Fuente: página del catálogo en la fuente (id <id-pagina>), versión 8
+Fuente: página del catálogo en la fuente (id <id-pagina>), versión 8 (listConfluenceContentVersions)
 Catálogo contrastado: repositories.md, relevamiento vigente R-20260907
 Resultado: sin divergencias
 
@@ -56,7 +56,7 @@ El catálogo no fue modificado.
 
 ```text
 Sincronización — 07-09-2026 09:14
-Fuente: página del catálogo en la fuente (id <id-pagina>), versión 9
+Fuente: página del catálogo en la fuente (id <id-pagina>), versión 9 (listConfluenceContentVersions)
 Catálogo contrastado: repositories.md, relevamiento vigente R-20260907
 Resultado: 2 divergencias
 

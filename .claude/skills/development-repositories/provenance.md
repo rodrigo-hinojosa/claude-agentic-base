@@ -78,15 +78,20 @@ Caso observado en el workspace de origen: dos campos poblados desde un registro 
 
 `estado_fuente` se puebla con el **número de versión** de la página. La ruta para obtenerlo no es la obvia, y por eso queda escrita.
 
-**Medido en el workspace de origen**: `getConfluencePage` con `contentFormat: markdown` **no devuelve el número de versión**. Devuelve `lastModified` en forma relativa —del tipo `"ayer a las 11:42 p. m."`—, que no sirve como sello estable para comparar dos lecturas.
+| Medición | Fecha | Qué se observó |
+| --- | --- | --- |
+| Sobre Atlassian MCP v1, en el workspace de origen | Registrada en la portación del 07-09-2026 | La lectura de la página en markdown **no devolvía el número de versión**. Entregaba `lastModified` en forma relativa —del tipo `"ayer a las 11:42 p. m."`—, que no sirve para comparar dos lecturas |
+| Sobre Atlassian MCP v2, en dos páginas de prueba | 26-12-2026 | `getConfluenceContent` con `detail: full` **sí entrega el número de versión**, en `metadata.version.number`. Coincide con el de `listConfluenceContentVersions` |
 
-El número se obtiene con una segunda consulta, liviana porque no trae el cuerpo:
+El modo obtiene el número con una consulta aparte, liviana porque no trae el cuerpo:
 
 ```text
-searchConfluenceUsingCql(cql="id = <page-id>", expand="content.version")
+listConfluenceContentVersions(cloudId, contentId="<page-id>", limit=1)
 ```
 
-**La garantía central de sincronizar depende de un dato que la vía declarada no entrega.** El reporte de sincronización declara ambas cosas: la versión leída y con qué consulta se obtuvo. Sin el sello, "no hay cambios" y "no se comparó" producen la misma salida.
+Lee el historial de la página, no el índice de búsqueda, que puede ir atrasado. Se ejecuta **antes** de leer el cuerpo; el motivo está en [`SKILL.md`](SKILL.md) §6.1.
+
+**La garantía central de sincronizar depende de ese número.** El reporte de sincronización declara ambas cosas: la versión leída y con qué operación se obtuvo. Sin el sello, "no hay cambios" y "no se comparó" producen la misma salida.
 
 Si la fuente que el proyecto configure no es una página de Confluence, el requisito se mantiene igual: toda fuente debe ofrecer un sello de estado comparable entre lecturas, y la consulta concreta para obtenerlo se documenta en esta sección al configurarla.
 

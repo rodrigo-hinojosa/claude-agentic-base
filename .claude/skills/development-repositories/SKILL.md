@@ -1,7 +1,7 @@
 ---
 name: development-repositories
 description: Autoridad del dominio de los repositorios de desarrollo y QA del proyecto, sobre un catálogo local versionado que no se deriva de la fuente de documentación en vivo. Cuatro modos — consulta qué repositorios existen y dónde vive cada spec, con la procedencia de cada dato y sin abrir la fuente; prepara y actualiza los clones locales con scripts propios de la skill; especifica un desarrollo creando su spec en el repositorio del componente y registrándola por puntero; y sincroniza contra la sección fuente del inventario para reportar divergencias sin aplicarlas. Úsala al preguntar qué repositorios tiene el proyecto, al dejar el espacio de trabajo local al día, o al abrir la spec de un desarrollo. No escribe código de producto, no crea ramas, no commitea y no publica hacia ningún remoto sin confirmación explícita. Requiere configurar los parámetros por proyecto en su primera adopción.
-allowed-tools: Read, Grep, Bash, Write, Edit, mcp__atlassian__getConfluencePage, mcp__atlassian__searchConfluenceUsingCql
+allowed-tools: Read, Grep, Bash, Write, Edit, mcp__atlassian__getAccessibleAtlassianResources, mcp__atlassian__getConfluenceContent, mcp__atlassian__listConfluenceContentVersions
 ---
 
 # development-repositories — los repositorios de desarrollo como dominio operable
@@ -215,15 +215,21 @@ Contrasta [`repositories.md`](repositories.md) contra la sección fuente y **rep
 
 ### 6.1 Cómo lee la fuente
 
-El cuerpo de la página se lee con `getConfluencePage`. **El número de versión se obtiene aparte**, con una consulta liviana que no trae el cuerpo:
+Son dos lecturas, y el orden es fijo: **primero la versión, después el contenido**.
 
 ```text
-searchConfluenceUsingCql(cql="id = <ID de la página fuente>", expand="content.version")
+getAccessibleAtlassianResources()                                                      -> cloudId
+listConfluenceContentVersions(cloudId, contentId="<ID de la página fuente>", limit=1)  -> versión
+getConfluenceContent(cloudId, contentId="<ID de la página fuente>", detail="full")     -> cuerpo
 ```
 
 El ID de la página fuente es parámetro por proyecto (`Pendiente de configurar`, registrado en [`repositories.md`](repositories.md)).
 
-**Esa segunda consulta no es un lujo.** Medido en el workspace de origen: `getConfluencePage` con `contentFormat: markdown` no devuelve el número de versión: entrega un `lastModified` relativo que no sirve como sello estable para comparar dos lecturas.
+**El orden evita declarar una versión que nadie leyó.** Si alguien edita la página entre ambas lecturas, el reporte queda con la versión anterior y la corrida siguiente detecta el cambio. Al revés, el reporte citaría la versión nueva sobre un cuerpo viejo, y esa edición no se detectaría.
+
+**El cuerpo se lee entero.** Sin `detail: full` llega un resumen. Si Claude Code guarda la respuesta en un archivo por su tamaño, se lee ese archivo completo.
+
+Si falta la versión o el cuerpo quedó incompleto, el resultado es "No se pudo contrastar". Qué entrega cada operación sobre la versión, en v1 y en v2, está medido en [`provenance.md`](provenance.md) §3.
 
 ### 6.2 Alcance de lectura: todas las filas de la fuente, por presencia en la fuente
 
@@ -246,7 +252,7 @@ El ID de la página fuente es parámetro por proyecto (`Pendiente de configurar`
 | N divergencias | El contraste corrió y halló diferencias | Una fila por divergencia, con ambos valores |
 | No se pudo contrastar | Conector caído, página inaccesible, o la tabla esperada no aparece | "No se pudo contrastar: `<motivo>`" |
 
-**La versión de la página es obligatoria en los tres.** Sin ella, el reporte no dice contra qué se comparó y deja de ser verificable después.
+**La versión de la página es obligatoria en los tres, junto con la operación que la obtuvo.** Si no se pudo leer, el tercer resultado lo dice. Sin ella, el reporte no dice contra qué se comparó y deja de ser verificable después.
 
 **El tercer resultado jamás se presenta como el primero.** Un conector sin autorizar y un catálogo perfectamente al día producen la misma salida vacía, y solo se distinguen si el reporte declara cuál es. Ante falta de acceso, el modo declara la falta y se detiene.
 
@@ -296,15 +302,17 @@ La forma del reporte la fijan las tablas de §6.2 y §6.3; un ejemplo con diverg
 
 ## 8. Qué sostiene cada restricción
 
-**Dos clases, y no valen lo mismo.** `Permisos` la sostiene el `allowed-tools` del frontmatter: se comprueba leyendo la lista y solo se rompe editándola. `Proceso` la sostiene una instrucción de este archivo: no se comprueba, y un prompt que la contradiga la rompe.
+**Dos clases, y no valen lo mismo.** `Permisos` la sostiene un bloqueo que aplica el motor. En una skill es una regla `deny` de `.claude/settings.json`; en un subagente, también su lista `tools`, siempre que su frontmatter no declare `mcpServers`, que suma el servidor completo. Se comprueba intentando la operación. `Proceso` la sostiene una instrucción de este archivo: no se comprueba, y un prompt que la contradiga la rompe.
 
-La forma de esta tabla proviene de las skills de dominio del workspace de origen; se replica la **forma**, no sus filas. Cada skill declara sus restricciones contra su propio allowlist.
+**El `allowed-tools` del frontmatter no sostiene ninguna de las dos**: autoriza de antemano lo que lista y no impide usar lo demás.
+
+La forma de esta tabla proviene de las skills de dominio del workspace de origen; se replica la **forma**, no sus filas. Cada skill declara las suyas.
 
 | Restricción | Garantía | Detalle |
 | --- | --- | --- |
-| No consultar la fuente en modo consultar | **Proceso** | `getConfluencePage` y `searchConfluenceUsingCql` **están declaradas** porque sincronizar las necesita. Nada en el allowlist impide que consultar las invoque: lo sostienen esta instrucción y la procedencia que toda respuesta declara |
-| No escribir en Confluence | **Permisos** | Ninguna herramienta de escritura de Confluence está declarada |
-| No operar Jira | **Permisos** | Ninguna herramienta de Jira está declarada; crear tickets pertenece a `jira-management` |
+| No consultar la fuente en modo consultar | **Proceso** | `getConfluenceContent` y `listConfluenceContentVersions` **están declaradas** porque sincronizar las necesita. Nada en el allowlist impide que consultar las invoque: lo sostienen esta instrucción y la procedencia que toda respuesta declara |
+| No escribir en Confluence | **Proceso** | Las herramientas de escritura están disponibles aunque no figuren en `allowed-tools`. Lo sostiene esta instrucción; la regla `ask` de `.claude/settings.json` pide confirmar crear y actualizar contenido |
+| No operar Jira | **Proceso** | Igual que la anterior: `ask` pide confirmar crear, editar y mover issues, no las lecturas. Crear tickets pertenece a `jira-management` |
 | **No ejecutar operaciones destructivas sobre repositorios** | **Proceso** | `Bash` está declarada y no distingue subcomandos: nada técnico impide un `rm -rf` o un `git reset --hard`. Lo impiden los verbos cerrados de los scripts y esta instrucción |
 | **No publicar hacia remotos sin confirmación** | **Proceso** | `git push` es alcanzable desde `Bash`. Lo sostiene el gate por operación de §4.2 |
 | **No leer archivos de secretos de los repositorios gestionados** | **Proceso** | `Read` y `Bash` alcanzan cualquier archivo del disco. Lo sostienen esta instrucción y el bloque `deny` de `.claude/settings.json` para los patrones que ya cubre |
@@ -336,7 +344,7 @@ La comprobación tiene **dos mitades, y solo una es un comando**.
 **Mitad mecánica** — que la línea declarada sea exactamente la esperada. Falla con código 1 si difiere:
 
 ```bash
-esperado='allowed-tools: Read, Grep, Bash, Write, Edit, mcp__atlassian__getConfluencePage, mcp__atlassian__searchConfluenceUsingCql'
+esperado='allowed-tools: Read, Grep, Bash, Write, Edit, mcp__atlassian__getAccessibleAtlassianResources, mcp__atlassian__getConfluenceContent, mcp__atlassian__listConfluenceContentVersions'
 hallado=$(awk '/^---$/{n++; next} n==1 && /^allowed-tools:/' \
   .claude/skills/development-repositories/SKILL.md)
 [ "$hallado" = "$esperado" ] || { echo "ERROR: allowed-tools difiere"; exit 1; }
@@ -345,8 +353,8 @@ hallado=$(awk '/^---$/{n++; next} n==1 && /^allowed-tools:/' \
 **Mitad de lectura humana** — que cada herramienta declarada la use algún modo. Eso **no lo comprueba ningún comando**, porque exige leer los procedimientos. El barrido de abajo acota el trabajo, no lo reemplaza:
 
 ```bash
-for h in Read Grep Bash Write Edit getConfluencePage searchConfluenceUsingCql; do
-  printf '%-26s %s\n' "$h" \
+for h in Read Grep Bash Write Edit getAccessibleAtlassianResources getConfluenceContent listConfluenceContentVersions; do
+  printf '%-32s %s\n' "$h" \
     "$(grep -c "$h" .claude/skills/development-repositories/SKILL.md)"
 done
 ```

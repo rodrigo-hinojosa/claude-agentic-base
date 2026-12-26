@@ -30,7 +30,7 @@ Réplica declarada, generalizada desde un catálogo relevado en un tablero real 
 - **Consecuencias**:
   1. La consulta no valida el nombre: un cero nunca distingue por sí solo entre "no hay trabajo" y "la consulta no coincide con nada".
   2. "Usa el nombre en inglés" es insuficiente: los estados no traducidos funcionan con su nombre y los traducidos no, y **nada en la respuesta permite saber cuál es cuál**.
-  3. El nombre que acepta la consulta no está en el issue: `status.name` trae el nombre traducido; el canónico aparece en `getTransitionsForJiraIssue`, o se evita consultando por id.
+  3. El nombre que acepta la consulta no está en el issue: `status.name` trae el nombre traducido; el canónico aparece en `listJiraIssueTransitions`, o se evita consultando por id.
 
 ### `TR-02` — La categoría de estado agrupa cancelado con completado
 

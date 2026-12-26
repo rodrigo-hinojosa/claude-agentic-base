@@ -130,9 +130,9 @@ Todas aplican `contracts/operations.md` §Restricciones y `data-model.md`, `Rest
 
 ## Phase 8: Polish y cierre
 
-- [ ] T044 Correr las secciones 1 a 5 de `specs/005-atlassian-mcp-v2/quickstart.md` sobre el estado final y corregir toda desviación. Incluye la prueba negativa del verificador y su reversión
-- [ ] T045 **(dueño)** Eliminar a mano los datos de prueba del sitio y revisar que `specs/005-atlassian-mcp-v2/evidence.md` no contenga URL, claves, identificadores ni nombres (SC-008)
-- [ ] T046 Completar `specs/005-atlassian-mcp-v2/evidence.md` con el resultado por criterio SC-001 a SC-009, marcar `Pendiente` lo no corrido, actualizar la memoria de continuidad del proyecto y commitear con `docs: evidencia de validación de la migración a MCP v2`. Push, PR y merge quedan a confirmación explícita del dueño
+- [X] T044 Correr las secciones 1 a 5 de `specs/005-atlassian-mcp-v2/quickstart.md` sobre el estado final y corregir toda desviación. Incluye la prueba negativa del verificador y su reversión
+- [X] T045 **(dueño)** Eliminar a mano los datos de prueba del sitio y revisar que `specs/005-atlassian-mcp-v2/evidence.md` no contenga URL, claves, identificadores ni nombres (SC-008)
+- [X] T046 Completar `specs/005-atlassian-mcp-v2/evidence.md` con el resultado por criterio SC-001 a SC-009, marcar `Pendiente` lo no corrido, actualizar la memoria de continuidad del proyecto y commitear con `docs: evidencia de validación de la migración a MCP v2`. Push, PR y merge quedan a confirmación explícita del dueño
 
 ---
 

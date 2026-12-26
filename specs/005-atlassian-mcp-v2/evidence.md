@@ -225,3 +225,50 @@ Una revisión de seguridad automática avisó que un agente sin `tools` pasaba c
 | --- | --- | --- | --- | --- |
 | 2026-12-26 | `grep -c 'Pendiente conocido' README.md` | 0 | 0 | Conforme |
 | 2026-12-26 | Verificador sobre el repositorio, sin red y con `--live` | Código 0 en ambos modos | Código 0 en ambos. 21 herramientas declaradas y 124 cargadas desde el servidor | Conforme |
+
+## Cierre
+
+### T044: comprobaciones sobre el estado final
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-26 | Conexión y catálogo (§1) | Código 0 y ninguna herramienta faltante | Código 0: 21 declaradas y 124 cargadas. La conexión de prueba de T002 ya no existe | Conforme |
+| 2026-12-26 | Nombres retirados (§2) | 0, y las specs 001 a 003 sin cambios | 0, y sin cambios | Conforme |
+| 2026-12-26 | Archivos y declaraciones (§3) | JSON válido y código 0 | JSON válido y código 0 | Conforme |
+| 2026-12-26 | Prueba negativa del verificador (§3) | Código 1 y el nombre del archivo; 0 al revertir | Código 1, nombra el agente y el ejecutor genérico. Código 0 al revertir | Conforme |
+| 2026-12-26 | Marca y hash del plan (§4) | Ninguna línea cambiada | Ninguna | Conforme |
+| 2026-12-26 | Búsqueda de datos del sitio (§5) | Solo el dominio sintético | Solo el dominio sintético, en dos líneas | Conforme, con ajuste |
+
+- **Ajuste**: el quickstart esperaba una línea, pero la búsqueda también encuentra la suya. Se corrigió el resultado esperado.
+- **Desvío declarado**: la prueba negativa corrió en una copia del repositorio, para no declarar un ejecutor genérico en un agente en uso.
+- **Búsqueda ampliada**: se buscaron además la clave, los identificadores, los títulos y los nombres reales del sitio. Hay 0 en los archivos que cambia la rama, en las líneas agregadas por cada commit y en sus mensajes.
+
+### T045: datos de prueba
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-26 | El dueño elimina los datos de prueba | No quedan issues, páginas ni instrucciones de prueba | Los tres issues no existen, leídos uno por uno. El espacio de prueba tampoco, y la conexión sigue mostrando los demás | Conforme |
+| 2026-12-26 | El dueño revisa este archivo | Sin URL, claves, identificadores ni nombres | El dueño informa que lo revisó, sin observaciones | Conforme |
+
+**Las instrucciones de un espacio no se pueden vaciar por la conexión**: la herramienta exige un texto. En la primera comprobación seguían ahí. El dueño envió el espacio completo a la papelera.
+
+### T046: resultado por criterio
+
+| Criterio | Resultado | Dónde se probó |
+| --- | --- | --- |
+| SC-001, nombres retirados de 58 a 0 | Cumple | T044 |
+| SC-002, toda herramienta declarada existe | Cumple: 21 de 21 | T044 |
+| SC-003, cinco escrituras confirmadas por relectura | Cumple: crear, mover y editar un issue; crear y actualizar una página | T025 |
+| SC-004, ninguna edición ajena sobrescrita | Cumple: se rechazaron la prueba directa y la del plan sellado. La edición ajena se simuló con la misma cuenta | T025 y T038 |
+| SC-005, ninguna restricción mal rotulada | Cumple: tres de permisos, probadas, y cinco de proceso. La de `developer` se volvió a probar en la historia 4 | T032 y T039 |
+| SC-006, plan de Jira y Confluence de punta a punta | Cumple | T038 |
+| SC-007, primera consulta a Jira siguiendo el README | Cumple | T042 |
+| SC-008, evidencia sin identificadores del sitio | Cumple: la búsqueda da 0 y el dueño revisó el archivo | T044 y T045 |
+| SC-009, integrada a `main` antes del 01-03-2027 | Pendiente: requiere confirmación del dueño | |
+
+**Lo que queda sin probar**:
+
+- Crear un issue cuando el proyecto tiene dos tipos con el mismo nombre.
+- Los bloqueos de `rankCustomFieldId`, `assignToBacklog` y `board`. Usan el mismo tipo de regla que los cuatro probados.
+- Una edición simultánea hecha por otra cuenta.
+- Que una persona niegue en pantalla una operación de un plan sellado. La negación probada la produjo el sistema.

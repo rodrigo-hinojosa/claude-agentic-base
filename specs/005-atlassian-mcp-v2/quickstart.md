@@ -91,7 +91,7 @@ git diff main -- .claude/contracts/write-plan.md | grep -E '^[-+].*(shasum|end-o
 grep -rnE '[a-z0-9-]+\.atlassian\.net|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' .mcp.json .claude README.md specs/005-atlassian-mcp-v2
 ```
 
-**Esperado**: solo la línea sintética `ejemplo.atlassian.net` de `development-spec.md`, que ya existía. Además, el dueño revisa la evidencia, porque un nombre o una clave de proyecto no tiene un patrón que buscar.
+**Esperado**: dos líneas, ambas con el dominio sintético `ejemplo.atlassian.net`: la de `development-spec.md`, que ya existía, y esta misma. Además, el dueño revisa la evidencia, porque un nombre o una clave de proyecto no tiene un patrón que buscar.
 
 ## 6. Lectura (US1)
 

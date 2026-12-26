@@ -83,6 +83,12 @@
 #   repos_remote_key <url>
 #       Clave de comparación de dos URL de git. Ver sus límites más abajo.
 #
+#   repos_veredicto_remoto <dir> <enlace>
+#       corresponde | no corresponde | sin remotos | ilegible. Identifica al clon.
+#
+#   repos_veredicto_upstream <dir> <enlace>
+#       corresponde | no corresponde. Dice si la rama actual avanza del catálogo.
+#
 #   repos_select <lista_de_only>
 #       Fija REPOS_SELECCION, REPOS_SELECCIONADOS y REPOS_ANCHO. Un nombre fuera
 #       del catálogo es error, nunca un recorrido vacío con éxito.
@@ -104,7 +110,8 @@
 # Normaliza esquema, usuario, forma scp, sufijo `.git`, barras finales y
 # mayúsculas. NO entiende puertos, redirecciones del servidor, espejos ni
 # nombres alternativos del mismo host. Dos URL que apuntan al mismo repositorio
-# por caminos que ella no cubre se leen como distintas.
+# por caminos que ella no cubre se leen como distintas. Una URL con espacios, `?`,
+# `#` o `\` no se normaliza: solo coincide con otra idéntica.
 #
 # La dirección del error es deliberada: una comparación que no reconoce se
 # resuelve como "no corresponde", y quien la consuma se detiene en vez de
@@ -471,23 +478,46 @@ repos_remote_key() {
         return 0
     fi
 
+    # Estos caracteres no tienen una lectura única dentro de una URL: según quién
+    # la abra, `https://a?@b/c` va a `a` o a `b`. No se normaliza; la clave es la
+    # URL tal cual, que solo coincide con otra idéntica.
     case "$_sn_u" in
-        https://*) _sn_u="${_sn_u#https://}" ;;
-        http://*)  _sn_u="${_sn_u#http://}" ;;
-        ssh://*)   _sn_u="${_sn_u#ssh://}" ;;
-        git://*)   _sn_u="${_sn_u#git://}" ;;
-        file://*)  _sn_u="${_sn_u#file://}" ;;
+        *[?#]*|*\\*|*[[:space:]]*|*[[:cntrl:]]*)
+            printf '%s\n' "$_sn_u"
+            return 0
+            ;;
     esac
 
-    # Quita la parte de usuario. También deja fuera una credencial embebida en la
-    # URL, de modo que la clave se puede comparar sin arrastrarla.
+    # El usuario y los dos puntos se buscan SOLO en el tramo del host. Un `@` o un
+    # `:` en la ruta son parte de la ruta: quitarlos ahí hace pasar
+    # `https://otro/x@host/org/repo` por `host/org/repo`. El usuario termina en el
+    # último `@` del tramo, y descartarlo deja fuera una credencial embebida.
     case "$_sn_u" in
-        *@*) _sn_u="${_sn_u#*@}" ;;
-    esac
-
-    # Forma scp `host:ruta`, que git acepta y que equivale a `host/ruta`.
-    case "$_sn_u" in
-        *:*) _sn_u="${_sn_u%%:*}/${_sn_u#*:}" ;;
+        https://*|http://*|ssh://*|git://*)
+            _sn_u="${_sn_u#*://}"
+            _sn_host="${_sn_u%%/*}"
+            _sn_ruta="${_sn_u#"$_sn_host"}"
+            _sn_u="${_sn_host##*@}${_sn_ruta}"
+            ;;
+        file:///*)
+            _sn_u="${_sn_u#file://}"
+            ;;
+        *://*)
+            printf '%s\n' "$_sn_u"
+            return 0
+            ;;
+        *)
+            _sn_host="${_sn_u%%/*}"
+            case "$_sn_host" in
+                *:*)
+                    # Forma scp `usuario@host:ruta`, que equivale a `host/ruta`.
+                    _sn_host="${_sn_u%%:*}"
+                    _sn_u="${_sn_host##*@}/${_sn_u#*:}"
+                    ;;
+                '') : ;;  # Ruta local absoluta.
+                *)  _sn_u="./$_sn_u" ;;  # Ruta local relativa: nunca es un host.
+            esac
+            ;;
     esac
 
     while : ; do
@@ -536,36 +566,60 @@ repos_remote_key() {
 # Compara los remotos de un clon existente contra el enlace del catálogo. Imprime
 # el veredicto en una palabra: corresponde | no corresponde | sin remotos |
 # ilegible. Nunca imprime la URL encontrada.
+#
+# Que ALGÚN remoto corresponda identifica al clon, y no dice de dónde avanza su
+# rama. Quien vaya a integrar commits usa además repos_veredicto_upstream.
 repos_veredicto_remoto() {
     _rvr_dir="$1"
     _rvr_link="$2"
 
-    _rvr_raw=''
+    _rvr_nombres=''
     _rvr_rc=0
-    _rvr_raw=$(repo_git "$_rvr_dir" remote -v 2>/dev/null) || _rvr_rc=$?
+    _rvr_nombres=$(repo_git "$_rvr_dir" remote 2>/dev/null) || _rvr_rc=$?
     if [ "$_rvr_rc" -ne 0 ]; then
         printf '%s\n' 'ilegible'
         return 0
     fi
-    if [ -z "$_rvr_raw" ]; then
+    if [ -z "$_rvr_nombres" ]; then
         printf '%s\n' 'sin remotos'
         return 0
     fi
 
-    _rvr_esperada=$(repos_remote_key "$_rvr_link")
-    _rvr_hallada=0
-    while IFS= read -r _rvr_linea; do
-        [ -n "$_rvr_linea" ] || continue
-        _rvr_url=$(printf '%s\n' "$_rvr_linea" | awk '{ print $2 }')
-        [ -n "$_rvr_url" ] || continue
-        if [ "$(repos_remote_key "$_rvr_url")" = "$_rvr_esperada" ]; then
-            _rvr_hallada=1
+    while IFS= read -r _rvr_nombre; do
+        [ -n "$_rvr_nombre" ] || continue
+        if _repos_remoto_coincide "$_rvr_dir" "$_rvr_nombre" "$_rvr_link"; then
+            printf '%s\n' 'corresponde'
+            return 0
         fi
     done <<_FIN_REMOTOS
-$_rvr_raw
+$_rvr_nombres
 _FIN_REMOTOS
 
-    if [ "$_rvr_hallada" -eq 1 ]; then
+    printf '%s\n' 'no corresponde'
+    return 0
+}
+
+# Solo como condición. Mira la URL de la que se TRAE: `git remote -v` lista además
+# la de push, que puede ser otra y no dice nada del origen de los commits.
+_repos_remoto_coincide() {
+    _rmc_url=''
+    _rmc_url=$(repo_git "$1" remote get-url -- "$2" 2>/dev/null) || _rmc_url=''
+    [ -n "$_rmc_url" ] || return 1
+    [ "$(repos_remote_key "$_rmc_url")" = "$(repos_remote_key "$3")" ]
+}
+
+# -----------------------------------------------------------------------------
+# repos_veredicto_upstream <dir> <link>
+# -----------------------------------------------------------------------------
+#
+# Imprime corresponde | no corresponde, sobre el remoto del que avanza la rama
+# actual. Una rama que sigue a otra rama local no avanza del catálogo, y tampoco
+# corresponde. Exige que la rama tenga upstream: sin él también responde
+# `no corresponde`, y el consumidor separa antes ese caso con repo_upstream_ref.
+repos_veredicto_upstream() {
+    _rvu_remoto=$(repo_upstream_remote "$1") || _rvu_remoto=''
+    if [ -n "$_rvu_remoto" ] && [ "$_rvu_remoto" != '.' ] \
+        && _repos_remoto_coincide "$1" "$_rvu_remoto" "$2"; then
         printf '%s\n' 'corresponde'
     else
         printf '%s\n' 'no corresponde'
@@ -655,7 +709,7 @@ case "${0##*/}" in
         printf '%s\n' '        repos_columna_de, repos_resolve_workspace, repos_resolve_root,'
         printf '%s\n' '        repos_resolve_catalog, repos_filas, repos_parse_catalog,'
         printf '%s\n' '        repos_link_of, repos_link_usable, repos_remote_key,'
-        printf '%s\n' '        repos_veredicto_remoto, repos_select.'
+        printf '%s\n' '        repos_veredicto_remoto, repos_veredicto_upstream, repos_select.'
         exit 0
         ;;
 esac

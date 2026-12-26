@@ -136,7 +136,7 @@ Esta plantilla versiona **tres agentes de rol**, el patrón de gobernanza plan�
 | `developer` | Productor de planes | Abre desarrollos de punta a punta (rama, spec, commit acotado, índice); gestiona su ciclo de vida; publica solo con autorización de publicación válida |
 | `atlassian-executor` | Ejecutor | Ejecuta un plan ya sellado por hash contra el catálogo cerrado de `.claude/contracts/write-plan.md`; nunca decide contenido |
 
-`product-owner` y `developer` no ocupan un rol de un roster propio: al adoptar la plantilla en un proyecto concreto se renombran a `<rol>-<proyecto>` y se reconcilian con el roster real (regla `06-nomenclatura-agentica.md`). Cada uno trae su sección "Parámetros por proyecto" con los valores `Pendiente de configurar`.
+`product-owner` y `developer` no ocupan un rol de un roster propio: al adoptar la plantilla en un proyecto concreto se renombran a `<rol>-<proyecto>` y se reconcilian con el roster real (regla `06-nomenclatura-agentica.md`). `atlassian-executor` no hace falta renombrarlo. Si lo haces, conserva ese comienzo, por ejemplo `atlassian-executor-acme`: el verificador lo reconoce por el nombre del archivo y es el único al que le admite escrituras. Cada uno trae su sección "Parámetros por proyecto" con los valores `Pendiente de configurar`.
 
 **Esta plantilla no versiona subagentes genéricos de exploración o revisión** (tipo `revisor-codigo`, `documentador`, `arquitecto`). Si tu configuración personal de Claude Code los provee (`~/.claude-personal/agents/` o equivalente), siguen disponibles en cualquier proyecto sin que este repositorio los duplique; la regla `04-flujo-y-metodo.md` los cita por esa procedencia, declarando que no son artefactos garantizados de la plantilla.
 

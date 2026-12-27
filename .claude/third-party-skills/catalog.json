@@ -72,6 +72,172 @@
       ]
     },
     {
+      "name": "archify",
+      "purpose": "Crea diagramas y páginas HTML interactivas que funcionan sin internet, y analiza la arquitectura de un repositorio",
+      "repository": "https://github.com/tt-a1i/archify",
+      "status": "available",
+      "activation": "command",
+      "related": [],
+      "not_included": [
+        "archify-pr"
+      ],
+      "notes": [
+        "Si se le pide crear páginas siempre o por su cuenta, escribe una línea en las reglas personales, que vale para todos los proyectos. No pedirlo si no se quiere ese cambio. Se revierte borrando la línea [archify explainer: ...].",
+        "pr attach publica los diagramas en un pull request con la sesión de GitHub o GitLab. La base pide confirmación. Probar antes con --dry-run.",
+        "Las páginas de análisis incluyen fragmentos del código. Revisar cada una antes de compartirla, y agregar .archify/ a .gitignore.",
+        "El botón de actualización de una página copia un texto que hace seguir instrucciones de archify.si. No pegarlo: la skill se actualiza con el script de la base.",
+        "Cada página trae enlaces a GitHub y al correo del autor. Se quitan con meta.feedback_links: false.",
+        "No usar --config con un archivo ajeno sin leerlo: puede indicar qué programa se ejecuta.",
+        "El ícono de Vue.js no permite uso comercial. Los de Angular, Jenkins y Rust exigen citar al autor.",
+        "Al copiar la skill hay que conservar LICENSE, LICENSE-MIT, NOTICE y THIRD_PARTY_NOTICES.md."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "50e924bcff4a9c89feb831b3ba94539e9cd84f72",
+          "label": "v3.4.0",
+          "path": "archify",
+          "license": {
+            "id": "Apache-2.0 AND MIT",
+            "file": "LICENSE",
+            "added": false
+          },
+          "requires": [
+            {
+              "name": "Node.js 18 o posterior",
+              "command": "node"
+            },
+            {
+              "name": "Chrome, Chromium o Edge, para revisar y exportar"
+            },
+            {
+              "name": "Git, para analizar repositorios",
+              "command": "git"
+            },
+            {
+              "name": "Go 1.18 o posterior, solo para analizar Go",
+              "command": "go"
+            },
+            {
+              "name": "Rust 1.71 o posterior, solo para analizar Rust",
+              "command": "cargo"
+            },
+            {
+              "name": "Python 3 con clang, solo para analizar C y C++",
+              "command": "python3"
+            },
+            {
+              "name": "JDK 17 o posterior, solo para el análisis detallado de Java",
+              "command": "java"
+            },
+            {
+              "name": "GitHub CLI 2.99.0 o posterior, solo para publicar en GitHub",
+              "command": "gh"
+            },
+            {
+              "name": "GitLab CLI, solo para publicar en GitLab",
+              "command": "glab"
+            }
+          ],
+          "services": [
+            "archify.si, para avisos de versión, apagado por la base",
+            "GitHub o GitLab, solo con pr attach, import-review o --pr",
+            "crates.io, solo al analizar Rust",
+            "El sitio que se indique con brands capture"
+          ],
+          "sends": [
+            {
+              "what": "Los diagramas y su texto",
+              "to": "El pull request que se indique, en GitHub o GitLab",
+              "enable": "Solo con pr attach, y la base pide confirmación"
+            },
+            {
+              "what": "El token de GitHub del entorno, en consultas de lectura",
+              "to": "api.github.com",
+              "enable": "Solo con import-review o --pr, si hay un token en el entorno"
+            }
+          ],
+          "downloads": [
+            {
+              "name": "itoa",
+              "from": "crates.io",
+              "version": "1.0.18"
+            },
+            {
+              "name": "memchr",
+              "from": "crates.io",
+              "version": "2.8.3"
+            },
+            {
+              "name": "proc-macro2",
+              "from": "crates.io",
+              "version": "1.0.107"
+            },
+            {
+              "name": "quote",
+              "from": "crates.io",
+              "version": "1.0.47"
+            },
+            {
+              "name": "serde",
+              "from": "crates.io",
+              "version": "1.0.229"
+            },
+            {
+              "name": "serde_core",
+              "from": "crates.io",
+              "version": "1.0.229"
+            },
+            {
+              "name": "serde_derive",
+              "from": "crates.io",
+              "version": "1.0.229"
+            },
+            {
+              "name": "serde_json",
+              "from": "crates.io",
+              "version": "1.0.154"
+            },
+            {
+              "name": "syn",
+              "from": "crates.io",
+              "version": "2.0.119"
+            },
+            {
+              "name": "syn",
+              "from": "crates.io",
+              "version": "3.0.9"
+            },
+            {
+              "name": "unicode-ident",
+              "from": "crates.io",
+              "version": "1.0.27"
+            },
+            {
+              "name": "zmij",
+              "from": "crates.io",
+              "version": "1.0.23"
+            }
+          ],
+          "settings": {
+            "ARCHIFY_UPDATE_CHECK_DISABLED": "1"
+          },
+          "files": 789,
+          "size_kb": 26962,
+          "fingerprint": "91e6b5bb797fc64e80fe7aefe3c342764fab3a5bb1675e452e49c85a206345b3",
+          "review": "reviews/archify-50e924b.md",
+          "approved": "2026-12-27",
+          "accepted_risks": [
+            {
+              "finding": "H1",
+              "reason": "Ocurre solo si la persona pide cambiar el modo de las páginas. La skill se activa solo por comando, y el cambio se revierte borrando una línea.",
+              "date": "2026-12-27"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "hyperframes",
       "purpose": "Crea y edita videos a partir de HTML",
       "repository": "https://github.com/heygen-com/hyperframes",

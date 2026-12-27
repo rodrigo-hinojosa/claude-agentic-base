@@ -36,7 +36,8 @@
       "Bash(*plugin-cli.mjs* lambda *)",
       "Bash(*plugin-cli.mjs* cloudrun *)",
       "Bash(*plugin-cli.mjs* media-use *)",
-      "Bash(*media-use/audio/scripts/*)"
+      "Bash(*media-use/audio/scripts/*)",
+      "Bash(*anatomy/scripts/publish.mjs*)"
     ],
     "deny": [
       "mcp__atlassian__delete*",

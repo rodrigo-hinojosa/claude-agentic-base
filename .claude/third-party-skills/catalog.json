@@ -7,6 +7,71 @@
   },
   "skills": [
     {
+      "name": "anatomy",
+      "purpose": "Crea ilustraciones isométricas interactivas que explican una idea como un objeto físico",
+      "repository": "https://github.com/wheresryan22/anatomy",
+      "status": "available",
+      "activation": "command",
+      "related": [],
+      "not_included": [],
+      "notes": [
+        "Publicar una figura la deja a la vista de todos en GitHub, junto con el pedido original y todos los archivos de texto de su carpeta. Hacerlo desde una carpeta que solo tenga la figura, y revisar antes el pedido.",
+        "Al publicar, git queda usando la credencial de GitHub CLI de forma permanente.",
+        "Al preparar una publicación lee el registro de la conversación para contar minutos y tokens. Se evita con --no-session.",
+        "Las revisiones abren Chrome con acceso a los archivos locales. Usarlas solo con figuras propias.",
+        "Copiar un ejemplo al proyecto antes de construirlo: si se construye dentro de la skill, deja de coincidir con su huella.",
+        "Según la propia skill, una figura toma entre 30 y 90 minutos."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "be2fa9b47a7e4b05dec468be9ffc42e830c2101c",
+          "label": "v1.1.0",
+          "path": "",
+          "license": {
+            "id": "MIT",
+            "file": "LICENSE",
+            "added": false
+          },
+          "requires": [
+            {
+              "name": "Node.js 20.10 o posterior",
+              "command": "node"
+            },
+            {
+              "name": "Chrome o Chromium, para las revisiones"
+            },
+            {
+              "name": "GitHub CLI, solo para publicar",
+              "command": "gh"
+            },
+            {
+              "name": "Git, solo para publicar",
+              "command": "git"
+            }
+          ],
+          "services": [
+            "GitHub, solo al publicar"
+          ],
+          "sends": [
+            {
+              "what": "Los archivos de texto de la carpeta de la figura, el título, el pedido original, el usuario de GitHub, el agente, el modelo, los minutos y los tokens",
+              "to": "El repositorio público wheresryan22/anatomy-community y una copia pública en la cuenta de la persona",
+              "enable": "Solo si la persona pide publicar y confirma"
+            }
+          ],
+          "downloads": [],
+          "settings": {},
+          "files": 143,
+          "size_kb": 11980,
+          "fingerprint": "abcd2a861861be4e91a3bd29408c5ffa16d00bc08bec594c1baebbf5a6315ead",
+          "review": "reviews/anatomy-be2fa9b.md",
+          "approved": "2026-12-27",
+          "accepted_risks": []
+        }
+      ]
+    },
+    {
       "name": "hyperframes",
       "purpose": "Crea y edita videos a partir de HTML",
       "repository": "https://github.com/heygen-com/hyperframes",

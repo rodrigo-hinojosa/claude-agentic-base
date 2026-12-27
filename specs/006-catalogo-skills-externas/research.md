@@ -200,7 +200,7 @@ El formato y los criterios de gravedad están en [contracts/security-review.md](
 
 | Vacío | Tratamiento |
 | --- | --- |
-| Cómo respeta el programa `HYPERFRAMES_SKIP_SKILLS` y `HYPERFRAMES_NO_UPDATE_CHECK` | Resuelto el 27-12-2026: se leyó en el paquete 0.10.76 (`reviews/hyperframes-dcfdf97.md`, Detalle). Falta la prueba en vivo de HyperFrames |
+| Cómo respeta el programa `HYPERFRAMES_SKIP_SKILLS` y `HYPERFRAMES_NO_UPDATE_CHECK` | Resuelto el 27-12-2026: se leyó en el paquete 0.10.76 (`reviews/hyperframes-dcfdf97.md`, Detalle) y se comprobó en vivo ([evidence.md](evidence.md), Historia 4) |
 | Versión mínima de Git: `Sin información registrada` | Probado con 2.53.0. El script informa el error de Git si falta una opción |
 | Costo del análisis de `archify`, con 789 archivos | Medido: unos 34 minutos de herramientas y revisión, y 277.000 tokens. Detalle en [evidence.md](evidence.md). El dueño la aprobó |
 | Otras skills de HyperFrames que las cuatro citan, como `/slideshow` | La ficha las lista como no incluidas |

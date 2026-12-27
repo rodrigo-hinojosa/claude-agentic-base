@@ -48,6 +48,7 @@ Reglas de formación:
 - **Motor spec-kit** (`speckit-*`): provienen de la herramienta y conservan su nombre original. Renombrarlas rompería el flujo SDD.
 - **Skills externas al repositorio** (`/ticket`, `/resumen`, `/documentar`, `/bitacora`, `/decision`): no son del proyecto, no se versionan aquí y no se renombran. Ningún artefacto del repositorio debe **depender** de ellas para funcionar: pueden citarse como atajo, nunca como requisito.
 - **Artefactos provistos por plugins**: su nombre lo fija el plugin.
+- **Skills de terceros del catálogo**: conservan el nombre, el idioma y el estilo de su autor. Se instalan en `.claude/skills/` sin versionarse, y su origen está en `.claude/third-party-skills/catalog.json`. No son las "Skills externas al repositorio" de arriba, que son personales. Su uso lo fija `10-skills-de-terceros.md`.
 
 ## Clase declarada — agente ejecutor nombrado por función
 

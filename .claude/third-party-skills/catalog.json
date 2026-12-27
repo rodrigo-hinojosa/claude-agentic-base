@@ -291,7 +291,8 @@
           "services": [
             "HeyGen, opcional",
             "OpenRouter, Gemini o Vertex, solo si hay clave",
-            "Esri, Carto y jsDelivr, solo en mapas",
+            "jsDelivr, para cargar gsap en cada video",
+            "Esri y Carto, solo en mapas",
             "Google Fonts"
           ],
           "sends": [
@@ -304,6 +305,11 @@
               "what": "Imágenes de los sitios capturados",
               "to": "OpenRouter, Google Gemini o Vertex",
               "enable": "Ocurre al usar capture si hay una clave de esos servicios en el entorno. La base pide confirmación"
+            },
+            {
+              "what": "El nombre de la fuente y los caracteres distintos que usa el video",
+              "to": "Google Fonts",
+              "enable": "Por defecto en check, snapshot y render. No envía el texto"
             }
           ],
           "downloads": [
@@ -311,6 +317,11 @@
               "name": "hyperframes",
               "from": "npm",
               "version": "0.10.76"
+            },
+            {
+              "name": "chrome-headless-shell",
+              "from": "storage.googleapis.com",
+              "version": "158.0.8127.107"
             },
             {
               "name": "puppeteer-core, solo para mapas",
@@ -389,7 +400,9 @@
           "services": [
             "HeyGen, opcional",
             "AWS o Google Cloud, solo con nube propia",
-            "OpenRouter, Gemini o Vertex, solo si hay clave"
+            "OpenRouter, Gemini o Vertex, solo si hay clave",
+            "jsDelivr, para cargar gsap en cada video",
+            "Google Fonts"
           ],
           "sends": [
             {
@@ -406,6 +419,11 @@
               "what": "Imágenes de los sitios capturados",
               "to": "OpenRouter, Google Gemini o Vertex",
               "enable": "Ocurre al usar capture si hay una clave de esos servicios en el entorno. La base pide confirmación"
+            },
+            {
+              "what": "El nombre de la fuente y los caracteres distintos que usa el video",
+              "to": "Google Fonts",
+              "enable": "Por defecto en check, snapshot y render. No envía el texto"
             }
           ],
           "downloads": [
@@ -413,6 +431,11 @@
               "name": "hyperframes",
               "from": "npm",
               "version": "0.10.76"
+            },
+            {
+              "name": "chrome-headless-shell",
+              "from": "storage.googleapis.com",
+              "version": "158.0.8127.107"
             }
           ],
           "settings": {

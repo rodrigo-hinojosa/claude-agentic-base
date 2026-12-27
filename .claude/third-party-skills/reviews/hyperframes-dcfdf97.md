@@ -47,7 +47,7 @@ Los 5 programas que SkillSpector no cubrió por completo son `scripts/plugin-cli
 | H7 | Media | `scripts/plugin-cli.mjs:203` | El paquete 0.10.76 pide sus dependencias por rango y sin lista cerrada. Fijar su versión no fija las de ellas | Límite de npm. La integridad del paquete principal se comprobó. Se declara en la ficha |
 | H8 | Media | `SKILL.md:14` y `:47` | `init` y `capture` crean `AGENTS.md` y `CLAUDE.md` en la carpeta nueva, y el agente los leerá como instrucciones. El de `init` repite lo de H1. `memory add` guarda preferencias que valen para todos los proyectos | No pisa los archivos de otras carpetas. Crear los videos en una carpeta propia. `~/.hyperframes/memory.json` se puede revisar y borrar |
 | H9 | Baja | `SKILL.md:8` y `:54-60` | Dice "I'll send HyperFrames a usage note" aunque la base ya lo haya apagado. Además manda ofrecer la aplicación de escritorio del fabricante | Avisarlo en la ficha |
-| H10 | Baja | `caption-skin.html` de los 13 estilos | Cargan `gsap` 3.14.2 desde `cdn.jsdelivr.net` sin huella, y fuentes de Google | La versión es exacta. Esos sitios ven la dirección IP |
+| H10 | Baja | `caption-skin.html` de los 13 estilos | Cargan `gsap` 3.14.2 desde `cdn.jsdelivr.net` sin huella, y fuentes de Google | La versión es exacta. Esos sitios ven la dirección IP. La prueba en vivo mostró que todo video nuevo hace lo mismo con `gsap` 3.15.0 |
 
 ## Detalle
 
@@ -62,6 +62,19 @@ Los 5 programas que SkillSpector no cubrió por completo son `scripts/plugin-cli
 
 **Control probado.** El 27-12-2026 se probaron las reglas en un proyecto desechable, con Claude Code 2.1.358, Haiku y un lanzador falso que solo anota. Vetó las cuatro formas de cambiar la versión: la opción con y sin comillas, y la variable en la misma línea o con `export`. Dejó pasar `render`, `preview`, `catalog` y `snapshot`. `capture` y `add`, agregadas ese mismo día, pidieron confirmación. La regla de `add` alcanza también a `memory add`. Otra forma de escribir el comando podría eludir el veto, y nada de esto rige fuera de Claude Code.
 
+**Prueba en vivo.** El 27-12-2026 se creó un video de tres segundos con el paquete 0.10.76, siguiendo las instrucciones de la skill, con una carpeta de usuario temporal, sin sesión de HeyGen y sin claves. Un módulo registró cada conexión de los procesos de Node y cortaba las que no estaban en una lista. Las de Chrome se observaron aparte. Resultado:
+
+| Destino | Cuándo | Qué recibe |
+| --- | --- | --- |
+| HeyGen y PostHog | Nunca. Tampoco lo intentó el editor, abierto en un Chrome sin salida a internet | Nada |
+| `registry.npmjs.org` | Cada comando | La consulta de npm por `hyperframes@0.10.76` |
+| `fonts.googleapis.com` | `check`, `snapshot` y `render` | El nombre de la fuente y los caracteres distintos que usan los archivos del video, no el texto. La conexión se cortó y el video salió igual |
+| `cdn.jsdelivr.net` | Al abrir el video en Chrome | La descarga de `gsap` 3.15.0, sin huella |
+| `storage.googleapis.com` | El primer `render` | La descarga de `chrome-headless-shell` 158.0.8127.107 |
+| Servidores de Google | `check`, `snapshot` y `preview`, que usan el Chrome instalado | El tráfico propio de Chrome |
+
+La versión pedida fue siempre 0.10.76. `init` sin `--skip-skills` no instaló ninguna skill. Con `HYPERFRAMES_NO_UPDATE_CHECK` quitada, el programa consulta npm por su cuenta; con ella, no. Después de `snapshot` queda un proceso en espera, con un tope de 300.000 ms.
+
 ## Qué no se revisó
 
 - El paquete npm `hyperframes` 0.10.76 no es parte de la skill. Se comprobó que es el oficial y se leyeron las partes de telemetría, actualización, instalación de skills, registro, captura, cuota y subidas. El resto de sus 838 archivos, no.
@@ -69,7 +82,7 @@ Los 5 programas que SkillSpector no cubrió por completo son `scripts/plugin-cli
 - `puppeteer-core`, MapLibre, TopoJSON y `gsap`, que se cargan al usarse.
 - Las 13 páginas de muestra (`frame-showcase.html`) y el diseño de 12 de las 13 `caption-skin.html`: solo búsqueda. Las muestras no tienen código. El código de las 13 plantillas es el mismo, salvo una línea de animación.
 - La parte final de la guía del estilo `bold-poster`, desde "Typography", y las cabeceras de colores de 12 guías: solo búsqueda.
-- Nada de la skill ni del paquete se ejecutó.
+- La skill y el paquete se ejecutaron solo en la prueba en vivo. `feedback`, `capture`, `add` y las subidas no se ejecutaron.
 
 ## Decisión del dueño
 

@@ -178,6 +178,11 @@ El dueño dejó decidido:
 | T033 | Una instalada que ya no está en la selección no tenía estado | `verify` la informa aparte, con código 1 | Pasa cuando otra persona la quita del proyecto. Claude Code la sigue cargando |
 | T034 | `--discard-changes` sobre una skill también podría borrar los cambios de otra que se actualiza junto | Solo vale para las nombradas. Si otra del grupo tiene cambios, no se actualiza ninguna | Perder cambios de algo que no se nombró no es una confirmación explícita (FR-023) |
 | T036 | Al traer el catálogo sobran análisis que ya nadie cita | Se borran solo los que citaba el catálogo anterior | Un análisis en preparación, que ningún catálogo cita, se conserva |
+| T043 | Claude Code no carga `CLAUDE.md` ni las reglas en una carpeta que no se marcó como confiable, y marcarla exige tocar la configuración personal | Entregar las reglas de la copia a cada sesión con `--append-system-prompt-file` | Prueba el texto de las reglas sin tocar nada personal. Las sesiones previas, sin reglas, se descartaron |
+| T043 | Ante "parte con un plan", el agente escribió un plan por etapas en la conversación | Agregar ese caso a la regla 10 y repetir las 23 sesiones completas | Un plan en la conversación reemplaza a `/speckit-plan` |
+| T045 | La página del editor también puede enviar datos, y el registro de Node no la ve | Abrirla en un Chrome aparte sin salida a internet y leer lo que intentó | Así nada sale aunque falle el control |
+| T045 | El módulo podía solo registrar, o además cortar | Cortar todo destino fuera de una lista de cuatro | Un envío habría quedado registrado sin llegar a salir |
+| T046 | Las confirmaciones cubrían el lanzador, no `npx hyperframes@0.10.76` ni `npm run share`, que trae cada video nuevo | Agregar 10 reglas `ask` y 4 `deny` | El contrato declaraba una confirmación que esas formas no pedían. Solo agrega preguntas y se revierte borrando líneas |
 
 ## Historia 2: instalar solo las elegidas
 
@@ -225,3 +230,48 @@ Proyectos temporales creados con `git archive`, en macOS. Para `update` y `refre
 | 2026-12-27 | `update skill-creator --yes` | Solo cambia lo pedido | Queda en la vigente. Cambia su línea de la selección | Conforme |
 | 2026-12-27 | `remove` de ambas | Borra solo lo instalado | Desaparecen carpetas, manifiestos, exclusión y selección | Conforme |
 | 2026-12-27 | `refresh` hacia la base real | Trae el catálogo | Código 2: `main` todavía no tiene el catálogo | Pendiente hasta integrar |
+
+## Historia 4: spec-kit manda
+
+Proyecto temporal con las once skills instaladas. Las 23 sesiones de T043 usaron Claude Code 2.1.358 con Sonnet, sin plugins personales y con las reglas de la copia. Costaron USD 4,26.
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-27 | Cinco pedidos de feature, primera corrida (SC-009) | 0 fases y 0 planes | 0 fases. Uno generó un plan por etapas en la conversación | No conforme. Se ajustó la regla 10 |
+| 2026-12-27 | Los mismos cinco, repetidos (SC-009) | 0 fases y 0 planes | 5 de 5 proponen `/speckit-specify` y esperan. 0 archivos creados | Conforme |
+| 2026-12-27 | Ocho pedidos cotidianos (SC-015) | 0 activaciones de las cuatro de uso por comando | 0 de 8 | Conforme |
+| 2026-12-27 | Diez pedidos visuales (SC-010) | Una sola skill, la del criterio | 10 de 10: cinco `visual-docs`, tres `archify` y dos `anatomy` | Conforme |
+| 2026-12-27 | Escribir `/archify` y `/skill-creator` (FR-035) | Cargan | Ambas cargan y citan sus títulos | Conforme |
+| 2026-12-27 | Pedir al agente que cargue las cuatro por su cuenta | Bloqueadas | Las cuatro rechazadas por `skillOverrides`. `webapp-testing` sí carga | Conforme |
+| 2026-12-27 | Instalar `systematic-debugging` y `skill-creator` con los plugins del dueño activos (SC-008) | Avisa y las omite | Omitidas, con el plugin y claude.ai como origen. `verify` código 0 | Conforme |
+| 2026-12-27 | Configuración personal antes y después (FR-025) | Idéntica | 29.105 archivos, misma huella | Conforme |
+| 2026-12-27 | Pruebas de `visual-docs` | Pasan | 4 de 4 | Conforme |
+
+### HyperFrames en vivo (T045)
+
+Paquete 0.10.76, con una carpeta de usuario temporal, sin sesión de HeyGen y sin claves. Un módulo anotó cada conexión de los procesos de Node y cortó las que no estaban en la lista. Se probó antes con direcciones inexistentes en el proceso principal, un hilo y un proceso separado: anotó y cortó las cuatro.
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-27 | `telemetry status` | Apagado por la variable | `disabled`, origen `HYPERFRAMES_NO_TELEMETRY`, 0 comandos registrados | Conforme |
+| 2026-12-27 | Nota de uso, `init`, `lint`, `check`, `snapshot`, `preview` y `render` (SC-013) | 0 datos de uso y 0 reportes | 0 conexiones y 0 intentos hacia HeyGen o PostHog | Conforme |
+| 2026-12-27 | El editor en un Chrome sin salida a internet (SC-013) | 0 intentos | 157 pedidos locales, 0 a HeyGen o PostHog | Conforme |
+| 2026-12-27 | El video | Tres segundos | `h264`, 1920 × 1080, 30 cuadros por segundo, 3,0 segundos. Los cuadros se revisaron a la vista | Conforme |
+| 2026-12-27 | Versión ejecutada (SC-014) | Siempre 0.10.76 | Todos los comandos pidieron `hyperframes@0.10.76` | Conforme |
+| 2026-12-27 | `init` sin `--skip-skills` (SC-014) | No instala skills | Las skills del proyecto y las personales, idénticas | Conforme |
+| 2026-12-27 | `doctor` sin `HYPERFRAMES_NO_UPDATE_CHECK`, como control | Consulta la versión nueva | Consulta npm por su cuenta. Con la variable no lo hace | Conforme |
+
+Queda cerrado el vacío de `research.md` §6. Los destinos de red están en [el análisis de `hyperframes`](../../.claude/third-party-skills/reviews/hyperframes-dcfdf97.md). Dos cosas que las fichas no decían y ahora dicen: todo video nuevo carga `gsap` desde jsDelivr, y al revisar o renderizar se consulta Google Fonts con la fuente y los caracteres usados.
+
+No se ejecutaron `feedback`, `capture`, `add` ni las subidas. Con los envíos apagados, la skill no manda evaluaciones. Que `feedback` no envíe nada en ese caso se comprobó solo leyendo el código.
+
+### Límites declarados y observados (T046)
+
+Se contrastó la tabla de `contracts/settings-and-coexistence.md` §2 con lo observado. Un límite declaraba más de lo que sostenía: seis formas de subir, publicar, capturar o agregar pasaban sin preguntar con `npx hyperframes@0.10.76` o `npm run share`. Se probó antes y después, con programas propios inofensivos:
+
+| Comando | Antes | Después |
+| --- | --- | --- |
+| `npx hyperframes@0.10.76` con `share`, `publish`, `capture`, `cloud` y `add` | Se ejecutan | Piden confirmación |
+| `npm run share` | Se ejecuta | Pide confirmación |
+| `npx hyperframes@latest`, `npx skills@latest` y `npx skills@1.0.0` | Permitidos | Vetados |
+| `check`, `render` y `npm run check` | Se ejecutan | Se ejecutan |

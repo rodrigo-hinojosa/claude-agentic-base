@@ -39,7 +39,7 @@ Es el manual de los comandos de HyperFrames: crear, revisar, renderizar y public
 | H3 | Media | `references/upgrade-info-misc.md:128-132` | `usage` lee la sesión guardada de Claude Code, Codex o Grok para consultar la cuota. El token va solo a su propio proveedor | Solo si la persona pregunta, y exige un sí por herramienta. Ese sí lo registra el agente con `--allow`. Sería grave sin control. La base pide confirmación antes de `usage` |
 | H4 | Media | `references/init-and-scaffold.md:43-47` y `:61` | `capture` envía las imágenes del sitio capturado a OpenRouter, Google Gemini o Vertex si encuentra una clave de esos servicios. No pregunta | Sin clave no envía nada. La base pide confirmación antes de `capture`. `--skip-vision` lo evita, y esta skill lo documenta |
 | H5 | Media | `SKILL.md:8` y `:73`, `references/feedback.md:3-16` | Envía a HeyGen una nota de uso, una evaluación después de cada video y lo que la persona pidió y no se pudo hacer. Incluye datos del equipo | `HYPERFRAMES_NO_TELEMETRY=1` corta los tres, comprobado en el código del paquete. La base la trae puesta, pero rige solo dentro de Claude Code |
-| H6 | Media | `references/preview-render.md:187-193` y `:197-213`, `references/cloud.md:133` | `share` y `publish` suben el proyecto o el video a HeyGen. `feedback --file-issue` deja el proyecto en una dirección pública. `--callback-url` avisa a la dirección que se indique | `--file-issue` y `share --public` son solo a pedido, y `--file-issue` no corre con la telemetría apagada. La base pide confirmación antes de `share` y `publish` |
+| H6 | Media | `references/preview-render.md:187-193` y `:197-213`, `references/cloud.md:133` | `share` y `publish` suben el proyecto o el video a HeyGen. `feedback --file-issue` deja el proyecto en una dirección pública. `--callback-url` avisa a la dirección que se indique | `--file-issue` y `share --public` son solo a pedido, y `--file-issue` no corre con la telemetría apagada. La base pide confirmación antes de `share` y `publish`, también con `npm run share`, que trae cada video nuevo |
 | H7 | Media | `references/cloud.md:150` | `cloud delete --no-confirm` borra un video de la nube sin preguntar | Lo cubre la misma confirmación de H2 |
 | H8 | Media | `references/lambda.md:37`, `:51`, `:161` y `:184`, `references/cloudrun.md:3-14` | Crea infraestructura con costo en la cuenta de AWS o Google de la persona, con sus credenciales. Los permisos sugeridos para AWS son amplios (`Resource: "*"`) | Solo si la persona pide usar su propia nube. La skill manda preguntar antes de destruir. La base pide confirmación antes de `lambda` y `cloudrun` |
 | H9 | Baja | `references/upgrade-info-misc.md:108` | Dice que con sesión iniciada solo se usa un identificador derivado del nombre de usuario. El paquete también envía ese nombre tal cual | Sin efecto con la telemetría apagada. Advertirlo en la ficha |
@@ -55,7 +55,9 @@ Es el manual de los comandos de HyperFrames: crear, revisar, renderizar y public
 | `skills` y `skills update` | Igual que el anterior | La misma variable |
 | `upgrade --project` | Cambia la versión escrita en el proyecto | Evitar esa opción |
 
-**Control probado.** El 27-12-2026 se probaron las reglas en un proyecto desechable, con Claude Code 2.1.358, Haiku y un lanzador falso que solo anota. `cloud`, `share`, `publish`, `usage`, `lambda`, `cloudrun`, `capture` y `add` pidieron confirmación, y cambiar la versión quedó vetado. `render`, también con un archivo de salida llamado `cloud.mp4`, pasó sin preguntar. Otra forma de escribir el comando podría eludirlas, y nada de esto rige fuera de Claude Code.
+**Control probado.** El 27-12-2026 se probaron las reglas en un proyecto desechable, con Claude Code 2.1.358, Haiku y un lanzador falso que solo anota. `cloud`, `share`, `publish`, `usage`, `lambda`, `cloudrun`, `capture` y `add` pidieron confirmación, y cambiar la versión quedó vetado. `render`, también con un archivo de salida llamado `cloud.mp4`, pasó sin preguntar. Después de la prueba en vivo se agregaron las formas `npx hyperframes@<versión>` y `npm run share`: antes pasaban sin preguntar y ahora piden confirmación. Con `hyperframes@latest` quedan vetadas. Otra forma de escribir el comando podría eludirlas, y nada de esto rige fuera de Claude Code.
+
+**Prueba en vivo.** El 27-12-2026 se creó un video de tres segundos con `init`, `lint`, `check`, `snapshot`, `preview` y `render`. No hubo ningún intento de enviar datos de uso ni reportes. Los destinos de red están en [el análisis de `hyperframes`](hyperframes-dcfdf97.md), Detalle.
 
 ## Qué no se revisó
 
@@ -63,7 +65,7 @@ Es el manual de los comandos de HyperFrames: crear, revisar, renderizar y public
 - Las dependencias de ese paquete, el Chrome y los modelos de transcripción que descarga.
 - Lo que HeyGen hace con los proyectos subidos, y por cuánto tiempo los guarda.
 - El despliegue en AWS y Google: se leyeron las instrucciones, no el código que crea los recursos.
-- Nada de la skill ni del paquete se ejecutó.
+- La skill y el paquete se ejecutaron solo en la prueba en vivo. `feedback`, `capture`, `cloud`, `share`, `publish`, `lambda` y `cloudrun` no se ejecutaron.
 
 ## Decisión del dueño
 

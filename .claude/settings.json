@@ -5,7 +5,8 @@
     "HYPERFRAMES_STANDALONE_CLI_VERSION": "0.10.76",
     "HYPERFRAMES_SKIP_SKILLS": "1",
     "HYPERFRAMES_NO_UPDATE_CHECK": "1",
-    "ARCHIFY_UPDATE_CHECK_DISABLED": "1"
+    "ARCHIFY_UPDATE_CHECK_DISABLED": "1",
+    "PIP_REQUIRE_VIRTUALENV": "1"
   },
   "skillOverrides": {
     "anatomy": "user-invocable-only",
@@ -27,7 +28,15 @@
       "mcp__atlassian__updateConfluenceContent",
       "Bash(git commit *)",
       "Bash(git push *)",
-      "Bash(python3 .claude/scripts/third-party-skills.py *--yes*)"
+      "Bash(python3 .claude/scripts/third-party-skills.py *--yes*)",
+      "Bash(*plugin-cli.mjs* cloud *)",
+      "Bash(*plugin-cli.mjs* share*)",
+      "Bash(*plugin-cli.mjs* publish*)",
+      "Bash(*plugin-cli.mjs* usage*)",
+      "Bash(*plugin-cli.mjs* lambda *)",
+      "Bash(*plugin-cli.mjs* cloudrun *)",
+      "Bash(*plugin-cli.mjs* media-use *)",
+      "Bash(*media-use/audio/scripts/*)"
     ],
     "deny": [
       "mcp__atlassian__delete*",
@@ -43,6 +52,8 @@
       "mcp__atlassian__transitionJiraIssue(board:*)",
       "Bash(npx hyperframes *)",
       "Bash(npx * hyperframes *)",
+      "Bash(*plugin-cli.mjs* --cli-version *)",
+      "Bash(*HYPERFRAMES_STANDALONE_CLI_VERSION=*)",
       "Bash(npx skills *)",
       "Bash(npx * skills *)",
       "Read(**/.env)",

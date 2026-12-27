@@ -7,6 +7,398 @@
   },
   "skills": [
     {
+      "name": "hyperframes",
+      "purpose": "Crea y edita videos a partir de HTML",
+      "repository": "https://github.com/heygen-com/hyperframes",
+      "status": "available",
+      "activation": "auto",
+      "related": [
+        "hyperframes-cli",
+        "hyperframes-registry",
+        "media-use"
+      ],
+      "not_included": [
+        "agent-wrapped",
+        "figma",
+        "remotion-to-hyperframes",
+        "reverse-any-video",
+        "slideshow",
+        "style-sampling"
+      ],
+      "notes": [
+        "Los límites de versión y de envíos rigen solo dentro de Claude Code. En una terminal propia hay que definir las mismas variables.",
+        "El agente anuncia que enviará una nota de uso aunque la base ya la tenga apagada.",
+        "Con una clave de OpenRouter, Gemini o Vertex en el entorno, capture envía las imágenes del sitio a ese servicio. Se evita con --skip-vision.",
+        "init y capture crean AGENTS.md y CLAUDE.md en la carpeta nueva. Conviene crear cada video en una carpeta propia.",
+        "Para mapas animados pide instalar puppeteer-core sin versión. Usar puppeteer-core@25.10.0, la mínima que declara el paquete de HyperFrames.",
+        "La versión de HyperFrames queda fija, pero no la de sus dependencias."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "dcfdf977bcc609cd8d85dfceca2b7c0673d9ca2f",
+          "label": "v0.10.76",
+          "path": "skills/hyperframes",
+          "license": {
+            "id": "Apache-2.0",
+            "file": "LICENSE",
+            "added": true
+          },
+          "requires": [
+            {
+              "name": "Node.js 22.19 o posterior",
+              "command": "node"
+            },
+            {
+              "name": "FFmpeg",
+              "command": "ffmpeg"
+            },
+            {
+              "name": "Chrome, para previsualizar y renderizar"
+            }
+          ],
+          "services": [
+            "HeyGen, opcional",
+            "OpenRouter, Gemini o Vertex, solo si hay clave",
+            "Esri, Carto y jsDelivr, solo en mapas",
+            "Google Fonts"
+          ],
+          "sends": [
+            {
+              "what": "Datos de uso y reportes",
+              "to": "HeyGen, a través de PostHog",
+              "enable": "HYPERFRAMES_NO_TELEMETRY=0 en settings.local.json"
+            },
+            {
+              "what": "Imágenes de los sitios capturados",
+              "to": "OpenRouter, Google Gemini o Vertex",
+              "enable": "Ocurre al usar capture si hay una clave de esos servicios en el entorno"
+            }
+          ],
+          "downloads": [
+            {
+              "name": "hyperframes",
+              "from": "npm",
+              "version": "0.10.76"
+            },
+            {
+              "name": "puppeteer-core, solo para mapas",
+              "from": "npm",
+              "version": "25.10.0"
+            }
+          ],
+          "settings": {
+            "HYPERFRAMES_NO_TELEMETRY": "1",
+            "HYPERFRAMES_STANDALONE_CLI_VERSION": "0.10.76",
+            "HYPERFRAMES_SKIP_SKILLS": "1",
+            "HYPERFRAMES_NO_UPDATE_CHECK": "1"
+          },
+          "files": 88,
+          "size_kb": 1232,
+          "fingerprint": "897871f306209f100b6c0e34d03f07781e9ffd08af1f34d2e310cf801ff7a38f",
+          "review": "reviews/hyperframes-dcfdf97.md",
+          "approved": "2026-12-27",
+          "accepted_risks": []
+        }
+      ]
+    },
+    {
+      "name": "hyperframes-cli",
+      "purpose": "Guía los comandos de HyperFrames: crear, revisar, renderizar y publicar",
+      "repository": "https://github.com/heygen-com/hyperframes",
+      "status": "available",
+      "activation": "auto",
+      "related": [
+        "hyperframes",
+        "hyperframes-registry",
+        "media-use"
+      ],
+      "not_included": [
+        "agent-wrapped",
+        "figma",
+        "remotion-to-hyperframes",
+        "reverse-any-video",
+        "slideshow",
+        "style-sampling"
+      ],
+      "notes": [
+        "No funciona sin la skill hyperframes, que trae el lanzador.",
+        "Con un plan pagado, la skill manda hacer el video final en la nube de HeyGen, y eso sube el proyecto. La base pide confirmación antes.",
+        "La subida no respeta .gitignore. Se puede revisar antes con --dry-run.",
+        "Usar una nube propia crea recursos con costo en AWS o Google Cloud, con permisos amplios.",
+        "Los límites de versión y de envíos rigen solo dentro de Claude Code. En una terminal propia hay que definir las mismas variables."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "dcfdf977bcc609cd8d85dfceca2b7c0673d9ca2f",
+          "label": "v0.10.76",
+          "path": "skills/hyperframes-cli",
+          "license": {
+            "id": "Apache-2.0",
+            "file": "LICENSE",
+            "added": true
+          },
+          "requires": [
+            {
+              "name": "Node.js 22.19 o posterior",
+              "command": "node"
+            },
+            {
+              "name": "FFmpeg",
+              "command": "ffmpeg"
+            },
+            {
+              "name": "Chrome, para previsualizar y renderizar"
+            },
+            {
+              "name": "AWS SAM, o Google Cloud CLI con Terraform 1.5 o posterior, solo para renderizar en una nube propia"
+            }
+          ],
+          "services": [
+            "HeyGen, opcional",
+            "AWS o Google Cloud, solo con nube propia",
+            "OpenRouter, Gemini o Vertex, solo si hay clave"
+          ],
+          "sends": [
+            {
+              "what": "Datos de uso, evaluaciones y reportes",
+              "to": "HeyGen, a través de PostHog",
+              "enable": "HYPERFRAMES_NO_TELEMETRY=0 en settings.local.json"
+            },
+            {
+              "what": "El proyecto completo o el video",
+              "to": "HeyGen",
+              "enable": "Solo con cloud, share o publish, y la base pide confirmación"
+            },
+            {
+              "what": "Imágenes de los sitios capturados",
+              "to": "OpenRouter, Google Gemini o Vertex",
+              "enable": "Ocurre al usar capture si hay una clave de esos servicios en el entorno"
+            }
+          ],
+          "downloads": [
+            {
+              "name": "hyperframes",
+              "from": "npm",
+              "version": "0.10.76"
+            }
+          ],
+          "settings": {
+            "HYPERFRAMES_NO_TELEMETRY": "1",
+            "HYPERFRAMES_STANDALONE_CLI_VERSION": "0.10.76",
+            "HYPERFRAMES_SKIP_SKILLS": "1",
+            "HYPERFRAMES_NO_UPDATE_CHECK": "1"
+          },
+          "files": 15,
+          "size_kb": 148,
+          "fingerprint": "331aab376f7480950d9a77d8f32e7318e10c8cad79499da6aa1da6c0db4d49c7",
+          "review": "reviews/hyperframes-cli-dcfdf97.md",
+          "approved": "2026-12-27",
+          "accepted_risks": []
+        }
+      ]
+    },
+    {
+      "name": "hyperframes-registry",
+      "purpose": "Busca e instala bloques y efectos listos para videos de HyperFrames",
+      "repository": "https://github.com/heygen-com/hyperframes",
+      "status": "available",
+      "activation": "auto",
+      "related": [
+        "hyperframes"
+      ],
+      "not_included": [],
+      "notes": [
+        "No funciona sin la skill hyperframes, que trae el lanzador.",
+        "Los bloques se bajan de la rama principal de HyperFrames, sin versión ni huella, y su código se ejecuta en Chrome. Revisar los archivos nuevos con git diff antes de previsualizar.",
+        "add con una etiqueta instala todos los bloques de esa etiqueta.",
+        "En un proyecto recibido de otra persona, mirar registry en hyperframes.json antes de usar add: puede apuntar a otro origen."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "dcfdf977bcc609cd8d85dfceca2b7c0673d9ca2f",
+          "label": "v0.10.76",
+          "path": "skills/hyperframes-registry",
+          "license": {
+            "id": "Apache-2.0",
+            "file": "LICENSE",
+            "added": true
+          },
+          "requires": [
+            {
+              "name": "Node.js 22.19 o posterior",
+              "command": "node"
+            }
+          ],
+          "services": [
+            "GitHub y static.heygen.ai, para bajar los bloques"
+          ],
+          "sends": [
+            {
+              "what": "Datos de uso y descripciones de lo que no se encontró",
+              "to": "HeyGen, a través de PostHog",
+              "enable": "HYPERFRAMES_NO_TELEMETRY=0 en settings.local.json"
+            }
+          ],
+          "downloads": [
+            {
+              "name": "hyperframes",
+              "from": "npm",
+              "version": "0.10.76"
+            }
+          ],
+          "settings": {
+            "HYPERFRAMES_NO_TELEMETRY": "1",
+            "HYPERFRAMES_STANDALONE_CLI_VERSION": "0.10.76",
+            "HYPERFRAMES_SKIP_SKILLS": "1",
+            "HYPERFRAMES_NO_UPDATE_CHECK": "1"
+          },
+          "files": 14,
+          "size_kb": 95,
+          "fingerprint": "93b158f16d2fdd9049bc72003f46aaa58089203eea78529eea656a173e99759d",
+          "review": "reviews/hyperframes-registry-dcfdf97.md",
+          "approved": "2026-12-27",
+          "accepted_risks": [
+            {
+              "finding": "H1",
+              "reason": "El código viene del mismo fabricante cuyo programa ya se ejecuta, y queda como archivo editable en el proyecto. La ficha avisa que hay que revisarlo antes de previsualizar.",
+              "date": "2026-12-27"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "media-use",
+      "purpose": "Consigue o crea música, voz, efectos, imágenes y transcripciones para videos de HyperFrames",
+      "repository": "https://github.com/heygen-com/hyperframes",
+      "status": "available",
+      "activation": "auto",
+      "related": [
+        "hyperframes",
+        "hyperframes-registry"
+      ],
+      "not_included": [],
+      "notes": [
+        "No funciona sin la skill hyperframes, que trae el lanzador.",
+        "Sin sesión de HeyGen, el motor de audio instala con pip transformers, torch, soundfile y numpy, sin versión fija. La base lo impide fuera de un entorno virtual. Se evita del todo con --no-bgm o con --only tts,sfx.",
+        "Lee claves de HeyGen, ElevenLabs y Google desde el archivo de variables de entorno del proyecto o de hasta cuatro carpetas superiores. No dejar ahí las que no deba usar.",
+        "Si HeyGen no está disponible pasa a otro servicio sin avisar, y puede generar cobros. Para trabajar solo en el equipo: --provider kokoro, --bgm-mode none y, en resolve, --local-only.",
+        "La skill le indica al agente que no mencione precios. Pedir el costo antes de generar, y fijar un tope en .hyperframes/credit-limit.json.",
+        "Guarda los recursos de todos los proyectos en ~/.media. Con HYPERFRAMES_MEDIA_HOME se separa una carpeta por cliente.",
+        "Los otros programas y modelos que sugiere no traen versión fija: Kokoro, ElevenLabs, Parakeet, LTX, MusicGen, FLUX y Whisper. Aprobar cada instalación por separado.",
+        "Los 19 efectos de sonido incluidos declaran la licencia de Pixabay, sin autor por archivo. Revisarla antes de un uso comercial."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "dcfdf977bcc609cd8d85dfceca2b7c0673d9ca2f",
+          "label": "v0.10.76",
+          "path": "skills/media-use",
+          "license": {
+            "id": "Apache-2.0",
+            "file": "LICENSE",
+            "added": true
+          },
+          "requires": [
+            {
+              "name": "Node.js 22.19 o posterior",
+              "command": "node"
+            },
+            {
+              "name": "FFmpeg",
+              "command": "ffmpeg"
+            },
+            {
+              "name": "Python 3, solo para voz o música en el equipo",
+              "command": "python3"
+            },
+            {
+              "name": "Programa de HeyGen, solo para buscar imágenes e íconos",
+              "command": "heygen"
+            }
+          ],
+          "services": [
+            "HeyGen, opcional",
+            "Openverse",
+            "ElevenLabs, Google, OpenAI y Groq, opcionales",
+            "Hugging Face, para bajar modelos",
+            "theSVG, GitHub y DuckDuckGo, para logos"
+          ],
+          "sends": [
+            {
+              "what": "Datos de uso",
+              "to": "HeyGen, a través de PostHog",
+              "enable": "HYPERFRAMES_NO_TELEMETRY=0 en settings.local.json"
+            },
+            {
+              "what": "Texto de la locución y descripciones de lo que se busca",
+              "to": "HeyGen",
+              "enable": "Por defecto si hay sesión iniciada. La base pide confirmación"
+            },
+            {
+              "what": "Nombre de cada efecto de sonido",
+              "to": "Openverse",
+              "enable": "Por defecto al pedir efectos. La base pide confirmación"
+            },
+            {
+              "what": "Texto de la locución, descripción de la música o descripción de la imagen",
+              "to": "ElevenLabs, Google u OpenAI",
+              "enable": "Solo si HeyGen no está disponible y hay clave o programa de ese servicio"
+            },
+            {
+              "what": "Grabaciones de voz o audio para transcribir",
+              "to": "HeyGen, OpenAI o Groq",
+              "enable": "Solo al clonar una voz o al transcribir fuera del equipo"
+            }
+          ],
+          "downloads": [
+            {
+              "name": "hyperframes",
+              "from": "npm",
+              "version": "0.10.76"
+            },
+            {
+              "name": "mflux, opcional",
+              "from": "PyPI",
+              "version": "0.9.6"
+            }
+          ],
+          "settings": {
+            "HYPERFRAMES_NO_TELEMETRY": "1",
+            "HYPERFRAMES_STANDALONE_CLI_VERSION": "0.10.76",
+            "HYPERFRAMES_SKIP_SKILLS": "1",
+            "HYPERFRAMES_NO_UPDATE_CHECK": "1",
+            "PIP_REQUIRE_VIRTUALENV": "1"
+          },
+          "files": 142,
+          "size_kb": 2188,
+          "fingerprint": "92d2259a7529dbfa887a0a6c68200ab2fa5d1386019154350674550b8fee5586",
+          "review": "reviews/media-use-dcfdf97.md",
+          "approved": "2026-12-27",
+          "accepted_risks": [
+            {
+              "finding": "H1",
+              "reason": "La base impide instalar fuera de un entorno virtual y pide confirmación antes del motor de audio. Dentro de un entorno virtual, la instalación queda aislada del resto del equipo.",
+              "date": "2026-12-27"
+            },
+            {
+              "finding": "H2",
+              "reason": "Cada clave va solo a su propio servicio, y la ficha avisa dónde no dejarlas.",
+              "date": "2026-12-27"
+            },
+            {
+              "finding": "H3",
+              "reason": "La persona confirma antes de cada uso, y sin esas claves ni programas no ocurre. La ficha indica cómo elegir el servicio.",
+              "date": "2026-12-27"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "skill-creator",
       "purpose": "Crea, prueba y mejora skills",
       "repository": "https://github.com/anthropics/skills",

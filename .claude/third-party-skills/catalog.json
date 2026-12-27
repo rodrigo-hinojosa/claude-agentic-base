@@ -259,7 +259,7 @@
       "notes": [
         "Los límites de versión y de envíos rigen solo dentro de Claude Code. En una terminal propia hay que definir las mismas variables.",
         "El agente anuncia que enviará una nota de uso aunque la base ya la tenga apagada.",
-        "Con una clave de OpenRouter, Gemini o Vertex en el entorno, capture envía las imágenes del sitio a ese servicio. Se evita con --skip-vision.",
+        "Con una clave de OpenRouter, Gemini o Vertex en el entorno, capture envía las imágenes del sitio a ese servicio. La base pide confirmación antes de capture. Se evita con --skip-vision.",
         "init y capture crean AGENTS.md y CLAUDE.md en la carpeta nueva. Conviene crear cada video en una carpeta propia.",
         "Para mapas animados pide instalar puppeteer-core sin versión. Usar puppeteer-core@25.10.0, la mínima que declara el paquete de HyperFrames.",
         "La versión de HyperFrames queda fija, pero no la de sus dependencias."
@@ -303,7 +303,7 @@
             {
               "what": "Imágenes de los sitios capturados",
               "to": "OpenRouter, Google Gemini o Vertex",
-              "enable": "Ocurre al usar capture si hay una clave de esos servicios en el entorno"
+              "enable": "Ocurre al usar capture si hay una clave de esos servicios en el entorno. La base pide confirmación"
             }
           ],
           "downloads": [
@@ -405,7 +405,7 @@
             {
               "what": "Imágenes de los sitios capturados",
               "to": "OpenRouter, Google Gemini o Vertex",
-              "enable": "Ocurre al usar capture si hay una clave de esos servicios en el entorno"
+              "enable": "Ocurre al usar capture si hay una clave de esos servicios en el entorno. La base pide confirmación"
             }
           ],
           "downloads": [
@@ -442,7 +442,7 @@
       "not_included": [],
       "notes": [
         "No funciona sin la skill hyperframes, que trae el lanzador.",
-        "Los bloques se bajan de la rama principal de HyperFrames, sin versión ni huella, y su código se ejecuta en Chrome. Revisar los archivos nuevos con git diff antes de previsualizar.",
+        "Los bloques se bajan de la rama principal de HyperFrames, sin versión ni huella, y su código se ejecuta en Chrome. La base pide confirmación antes de add. Revisar los archivos nuevos con git diff antes de previsualizar.",
         "add con una etiqueta instala todos los bloques de esa etiqueta.",
         "En un proyecto recibido de otra persona, mirar registry en hyperframes.json antes de usar add: puede apuntar a otro origen."
       ],

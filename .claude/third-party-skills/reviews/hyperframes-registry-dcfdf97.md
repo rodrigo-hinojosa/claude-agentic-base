@@ -32,7 +32,7 @@ Busca e instala bloques y efectos ya hechos para los videos de HyperFrames. No t
 
 | Id | Gravedad | Dónde | Qué permite | Control o decisión |
 | --- | --- | --- | --- | --- |
-| H1 | Grave | `SKILL.md:20` y `:25`, `references/install-locations.md:24`, `references/wiring-components.md:10-14` | Descargar y ejecutar código que la ficha no puede declarar. `add` baja HTML, CSS y JavaScript de la rama `main`, que puede cambiar sin aviso. No hay versión ni huella, y no pide confirmación. Ese código corre en Chrome al previsualizar o renderizar | Fijar `registry` en el `hyperframes.json` de cada proyecto a la dirección del commit revisado. Esa dirección existe; que `add` funcione con ella se leyó en el código, sin probarlo. Sin eso, revisar los archivos nuevos con `git diff` antes de previsualizar |
+| H1 | Grave | `SKILL.md:20` y `:25`, `references/install-locations.md:24`, `references/wiring-components.md:10-14` | Descargar y ejecutar código que la ficha no puede declarar. `add` baja HTML, CSS y JavaScript de la rama `main`, que puede cambiar sin aviso. No hay versión ni huella, y el programa no pide confirmación. Ese código corre en Chrome al previsualizar o renderizar | La base pide confirmación antes de `add`, y eso no fija el contenido. Para fijarlo: `registry` en el `hyperframes.json` de cada proyecto, con la dirección del commit revisado. Esa dirección existe; que `add` funcione con ella se leyó en el código, sin probarlo. Sin eso, revisar los archivos nuevos con `git diff` antes de previsualizar |
 | H2 | Media | `SKILL.md:8` y `:26`, `references/search.md:42` y `:66` | Envía a HeyGen una nota de uso y, cuando no encuentra un componente, una descripción de lo que se buscaba | `HYPERFRAMES_NO_TELEMETRY=1` corta los dos, comprobado en el código del paquete. La base la trae puesta, pero rige solo dentro de Claude Code |
 | H3 | Media | `references/install-locations.md:18-32` | Un proyecto recibido de otra persona puede traer su propio registro en `hyperframes.json`, y `add` bajaría de ahí | El programa es más estricto con los proyectos recibidos. Mirar `registry` antes de usar `add` en un proyecto ajeno |
 | H4 | Baja | `references/contributing.md:127-128`, `:147`, `:154` y `:157` | Usa `npx oxfmt` y `npx tsx` sin versión, inicia sesión y comparte un video | Solo para aportar componentes al repositorio original. No usar esa guía en proyectos propios |
@@ -46,10 +46,12 @@ Busca e instala bloques y efectos ya hechos para los videos de HyperFrames. No t
 | --- | --- |
 | Origen | `raw.githubusercontent.com/heygen-com/hyperframes/main/registry` |
 | Versión o huella | Ninguna para los componentes. Solo se comprueban los archivos grandes alojados en `static.heygen.ai`, que llevan la huella en su nombre |
-| Confirmación | Ninguna. `add <etiqueta>` instala todos los bloques de esa etiqueta, y las dependencias entran solas |
+| Confirmación | Ninguna del programa; la pide la base. `add <etiqueta>` instala todos los bloques de esa etiqueta, y las dependencias entran solas |
 | Límites | Rechaza salir de la carpeta del proyecto y escribir en carpetas ocultas, `.git` o `node_modules`. También rechaza configuración, programas y archivos de instrucciones para agentes |
 | Qué se envía al buscar | Nada. La búsqueda es local sobre un catálogo guardado por 24 horas |
 | Descarga opcional | Un modelo de búsqueda de unos 33 MB, solo con `--on-device` (`SKILL.md:24`). La skill manda ofrecerlo y no activarlo por su cuenta |
+
+**Control probado.** El 27-12-2026 se probó la regla de `add` en un proyecto desechable, con Claude Code 2.1.358, Haiku y un lanzador falso que solo anota. `add` pidió confirmación. `catalog`, `render`, `preview` e `init` pasaron sin preguntar. La regla alcanza también a `memory add` y a las búsquedas que llevan la palabra `add` suelta. Otra forma de escribir el comando podría eludirla, y nada de esto rige fuera de Claude Code.
 
 ## Qué no se revisó
 

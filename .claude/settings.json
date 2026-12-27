@@ -36,6 +36,8 @@
       "Bash(*plugin-cli.mjs* lambda *)",
       "Bash(*plugin-cli.mjs* cloudrun *)",
       "Bash(*plugin-cli.mjs* media-use *)",
+      "Bash(*plugin-cli.mjs* capture *)",
+      "Bash(*plugin-cli.mjs* add *)",
       "Bash(*media-use/audio/scripts/*)",
       "Bash(*media-use/scripts/resolve.mjs*)",
       "Bash(*anatomy/scripts/publish.mjs*)",

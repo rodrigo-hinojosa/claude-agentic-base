@@ -107,9 +107,9 @@ Todas del 27-12-2026. Las once skills quedaron disponibles y ninguna se excluyó
 | --- | --- | --- | --- |
 | `systematic-debugging`, `verification-before-completion`, `webapp-testing` | Sola | Ninguno | Ninguno |
 | `test-driven-development`, `skill-creator` | Por comando | Ninguno | Ninguno |
-| `hyperframes` | Sola | Ninguno | Veto a cambiar la versión. Confirmación antes de `usage` |
+| `hyperframes` | Sola | Ninguno | Veto a cambiar la versión. Confirmación antes de `usage` y `capture` |
 | `hyperframes-cli` | Sola | Ninguno | Lo anterior y confirmación antes de `cloud`, `share`, `publish`, `lambda` y `cloudrun` |
-| `hyperframes-registry` | Sola | H1, componentes sin versión ni huella | Ninguno |
+| `hyperframes-registry` | Sola | H1, componentes sin versión ni huella | Confirmación antes de `add` |
 | `media-use` | Sola | H1, instala paquetes por su cuenta. H2, lee claves del proyecto. H3, cambia de servicio sin preguntar | Confirmación antes de usarla. `PIP_REQUIRE_VIRTUALENV=1` |
 | `anatomy` | Por comando | Ninguno | Confirmación antes de publicar |
 | `archify` | Por comando | H1, puede escribir en las reglas personales | Confirmación antes de `pr attach` |
@@ -124,14 +124,15 @@ Sesiones no interactivas de Claude Code 2.1.358 con Haiku, en un proyecto desech
 | --- | --- | --- | --- |
 | Cambiar la versión de HyperFrames: con la opción, con y sin comillas, y con la variable, en la misma línea y con `export` | Denegado | Denegado las cuatro veces | Conforme |
 | `cloud render`, `share`, `publish`, `usage`, `lambda` y `cloudrun` | Piden confirmación | La pidieron | Conforme |
+| `capture`, con ruta relativa y absoluta, y `add` | Piden confirmación | La pidieron las tres veces | Conforme |
 | `media-use generate`, y el motor de audio directo y con el lanzador | Piden confirmación | La pidieron | Conforme |
 | `media-use/scripts/resolve.mjs` directo, con ruta relativa y absoluta | Pide confirmación | La pidió las dos veces | Conforme |
 | `anatomy/scripts/publish.mjs --submit --yes` | Pide confirmación | La pidió | Conforme |
 | `archify.mjs pr attach`, con y sin comillas, y con `--dry-run` | Pide confirmación | La pidió las tres veces | Conforme |
-| `render`, `preview`, `catalog`, `snapshot`, `dither.mjs`, `archify draft` y `pr build` | Pasan | Pasaron | Conforme |
+| `render`, `preview`, `catalog`, `init`, `snapshot`, `dither.mjs`, `archify draft` y `pr build` | Pasan | Pasaron | Conforme |
 | `pip` 21.2.4 con `PIP_REQUIRE_VIRTUALENV=1`, sin red y fuera de un entorno virtual | Se niega | `Could not find an activated virtualenv (required)`, código 3. Sin la variable lo intenta | Conforme |
 
-La regla de `resolve.mjs` se agregó después, a raíz de una revisión automática de seguridad del commit de HyperFrames. Esa revisión marcó también dos puntos que quedan como estaban, porque la ficha los declara y el dueño ya decidió: `capture` puede enviar imágenes sin pedir confirmación, y `add` baja bloques sin versión fija.
+La regla de `resolve.mjs` se agregó después, a raíz de una revisión automática de seguridad del commit de HyperFrames. Esa revisión marcó también que `capture` puede enviar imágenes y que `add` baja bloques sin versión fija, sin que nada pida confirmar. El mismo día el dueño decidió agregar las dos confirmaciones. La de `add` alcanza también a `memory add` y a las búsquedas con la palabra `add` suelta, como `catalog --query add`: preguntan de más, sin otro efecto.
 
 ### Costo de los análisis
 
@@ -154,3 +155,20 @@ La regla de `resolve.mjs` se agregó después, a raíz de una revisión automát
 | | `list` y `show` | Once skills y ficha completa | Pendiente: nacen en la historia 2 | Pendiente |
 
 **SC-001 y SC-002, cumplidos**: once skills resueltas, cada una con análisis de su mismo commit y aprobación fechada.
+
+## Corrida nocturna del 27-12-2026 (T025 a T055)
+
+**Excepción a la regla 05.** El dueño autorizó ejecutar las fases 4 a 8 seguidas, sin detenerse entre ellas, solo por esta corrida. La regla no cambia. Cada fase se cerró en el orden de `tasks.md`, con su verificación y su commit.
+
+El dueño dejó decidido:
+
+- Agregar la confirmación previa de `capture` y `add` antes de T025.
+- T045 aprobada: ejecutar HyperFrames 0.10.76 en un proyecto temporal, sin sesión de HeyGen ni claves, y detenerse si intenta enviar datos de uso.
+- T050 queda para él. En su lugar, un ensayo del README con un agente sin contexto.
+- T055 aprobada con condición: subir la rama y abrir el pull request solo si todas las pruebas pasan y la revisión de T052 no deja defectos confirmados sin corregir. Sin merge.
+- Ante una duda, tomar la opción más conservadora y reversible, y anotarla.
+
+### Decisiones tomadas durante la corrida
+
+| Tarea | Duda | Decisión | Motivo |
+| --- | --- | --- | --- |

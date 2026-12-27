@@ -1,5 +1,18 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "HYPERFRAMES_NO_TELEMETRY": "1",
+    "HYPERFRAMES_STANDALONE_CLI_VERSION": "0.10.76",
+    "HYPERFRAMES_SKIP_SKILLS": "1",
+    "HYPERFRAMES_NO_UPDATE_CHECK": "1",
+    "ARCHIFY_UPDATE_CHECK_DISABLED": "1"
+  },
+  "skillOverrides": {
+    "anatomy": "user-invocable-only",
+    "archify": "user-invocable-only",
+    "skill-creator": "user-invocable-only",
+    "test-driven-development": "user-invocable-only"
+  },
   "permissions": {
     "allow": [
       "Bash(git status)",
@@ -13,7 +26,8 @@
       "mcp__atlassian__createConfluenceContent",
       "mcp__atlassian__updateConfluenceContent",
       "Bash(git commit *)",
-      "Bash(git push *)"
+      "Bash(git push *)",
+      "Bash(python3 .claude/scripts/third-party-skills.py *--yes*)"
     ],
     "deny": [
       "mcp__atlassian__delete*",
@@ -27,6 +41,10 @@
       "mcp__atlassian__transitionJiraIssue(sprint:*)",
       "mcp__atlassian__transitionJiraIssue(assignToBacklog:*)",
       "mcp__atlassian__transitionJiraIssue(board:*)",
+      "Bash(npx hyperframes *)",
+      "Bash(npx * hyperframes *)",
+      "Bash(npx skills *)",
+      "Bash(npx * skills *)",
       "Read(**/.env)",
       "Read(**/.env.*)",
       "Read(**/secrets/**)",

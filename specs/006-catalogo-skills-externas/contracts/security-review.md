@@ -14,9 +14,9 @@
 
 | Pasada | Cobertura | Si no se puede hacer |
 | --- | --- | --- |
-| 1. SkillSpector 2.14.0, sin modelo y en un contenedor sin red | Todos los archivos | Se omite y el análisis lo declara |
+| 1. SkillSpector 2.14.0, sin modelo y en un contenedor sin red | Todos los archivos se entregan a la herramienta. El análisis anota cuántos inspeccionó por completo, y las pasadas 2 y 3 cubren el resto | Se omite y el análisis lo declara |
 | 2. Búsqueda dirigida por categoría | Todos los archivos de texto | Obligatoria |
-| 3. Lectura | Todas las instrucciones y todo el código que ellas mandan ejecutar | Obligatoria |
+| 3. Lectura | Todas las instrucciones y todo el código que ellas mandan ejecutar | Obligatoria. Si algún archivo solo se cubrió con la pasada 2, el análisis lo nombra y el dueño decide si lo acepta o pospone la skill |
 | 4. Comparación con el paquete oficial | Código de terceros incluido o minificado | Lo que no se pueda comparar se declara como no revisado |
 
 **Categorías de la pasada 2**, según FR-007:

@@ -16,7 +16,7 @@ Es un método escrito para depurar: buscar la causa antes de corregir. No se con
 
 | Pasada | Hecha | Alcance |
 | --- | --- | --- |
-| 1. SkillSpector 2.14.0, sin modelo y sin red | Sí | 7 archivos, 5 avisos. Ninguno quedó como riesgo |
+| 1. SkillSpector 2.14.0, sin modelo y sin red | Sí | 5 de 7 archivos por completo. `condition-based-waiting.md` y su ejemplo quedaron parciales, y se cubrieron con la lectura. 5 avisos, ninguno quedó como riesgo |
 | 2. Búsqueda por categoría | Sí | 7 archivos de texto. Sin direcciones de internet, descargas, envíos ni caracteres invisibles |
 | 3. Lectura | Sí | Los 7 archivos, completos |
 | 4. Comparación con el paquete oficial | No aplica | No incluye código de terceros |

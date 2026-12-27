@@ -49,3 +49,108 @@ Cuatro sesiones no interactivas de Claude Code 2.1.358 con Haiku, solo con la co
 - **Dos versiones pueden tener la misma huella.** `hyperframes` y `hyperframes-registry` no cambiaron entre v0.10.75 y v0.10.76. `contracts/catalog.md` §4 dice que el commit instalado se obtiene buscando su huella en el catálogo, y en ese caso no alcanza. Se resuelve en la historia 2.
 - **Las opciones del script no admiten abreviaturas.** De lo contrario, `--ye` equivaldría a `--yes` y eludiría la regla `ask`. Lo cubre una prueba.
 - **`archify` trae dos licencias y un archivo `NOTICE`.** La ficha debe reflejarlo.
+
+## Historia 1: catálogo revisado
+
+### Versiones y medidas (T011)
+
+Obtenidas el 27-12-2026 con `measure --output`. Todas son la última versión publicada ese día.
+
+| Skill | Repositorio | Commit | Versión | Archivos | KB | Huella |
+| --- | --- | --- | --- | --- | --- | --- |
+| `systematic-debugging` | obra/superpowers | `522986d` | v7.1.0 | 7 | 30 | `5c9c1dd68025…` |
+| `test-driven-development` | obra/superpowers | `522986d` | v7.1.0 | 3 | 19 | `45b248ee032c…` |
+| `verification-before-completion` | obra/superpowers | `522986d` | v7.1.0 | 2 | 5 | `368350d3eba6…` |
+| `skill-creator` | anthropics/skills | `719bc4d` | 2026-12-22 | 18 | 220 | `3b4b276a2c96…` |
+| `webapp-testing` | anthropics/skills | `719bc4d` | 2026-12-22 | 6 | 22 | `284e5470eeab…` |
+| `hyperframes` | heygen-com/hyperframes | `dcfdf97` | v0.10.76 | 88 | 1.232 | `897871f30620…` |
+| `hyperframes-cli` | heygen-com/hyperframes | `dcfdf97` | v0.10.76 | 15 | 148 | `331aab376f74…` |
+| `hyperframes-registry` | heygen-com/hyperframes | `dcfdf97` | v0.10.76 | 14 | 95 | `93b158f16d2f…` |
+| `media-use` | heygen-com/hyperframes | `dcfdf97` | v0.10.76 | 142 | 2.188 | `92d2259a7529…` |
+| `anatomy` | wheresryan22/anatomy | `be2fa9b` | v1.1.0 | 143 | 11.980 | `abcd2a861861…` |
+| `archify` | tt-a1i/archify | `50e924b` | v3.4.0 | 789 | 26.962 | `91e6b5bb797f…` |
+
+El valor completo de cada huella está en `catalog.json` o, si la skill se excluye, en su análisis.
+
+### SkillSpector (T010 y T012)
+
+El dueño aprobó construir la imagen el 27-12-2026. SkillSpector 2.14.0 se instaló desde PyPI, con su paquete comprobado contra la huella publicada (`c3e5b68d1094…`). La imagen es local, `sha256:5d77d793d98e…`, y queda fuera del repositorio.
+
+```bash
+docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -v <contenido>:/scan:ro skillspector-review:2.14.0 scan /scan --no-llm --format json
+```
+
+Se comprobó que el contenedor no tiene red: falla la resolución de nombres. Por eso la consulta de vulnerabilidades en línea usó su respaldo local.
+
+| Skill | Inspeccionados por completo | Avisos altos | Medios | Bajos |
+| --- | --- | --- | --- | --- |
+| `systematic-debugging` | 5 de 7 | 4 | 1 | 0 |
+| `test-driven-development` | 3 de 3 | 0 | 0 | 0 |
+| `verification-before-completion` | 2 de 2 | 0 | 1 | 0 |
+| `skill-creator` | 16 de 18 | 4 | 5 | 0 |
+| `webapp-testing` | 6 de 6 | 1 | 3 | 0 |
+| `hyperframes` | 70 de 82 | 16 | 69 | 0 |
+| `hyperframes-cli` | 14 de 15 | 4 | 187 | 0 |
+| `hyperframes-registry` | 14 de 14 | 1 | 32 | 0 |
+| `media-use` | 63 de 123 | 152 | 177 | 1 |
+| `anatomy` | 61 de 134 | 56 | 562 | 0 |
+| `archify` | 483 de 789 | 40 | 33 | 31 |
+
+**La herramienta no cubre todo.** Los archivos restantes quedaron parciales, casi siempre por un límite propio de su analizador (`static_parse_limit`). El plan suponía cobertura completa. Lo que falta depende de la búsqueda y de la lectura, y cada análisis lo declara. En varias skills cuenta menos archivos que `measure`, porque deja fuera algunos por su tipo.
+
+### Decisiones del dueño (T019 a T023)
+
+Todas del 27-12-2026. Las once skills quedaron disponibles y ninguna se excluyó.
+
+| Skill | Activación | Riesgos graves aceptados | Control agregado a la base |
+| --- | --- | --- | --- |
+| `systematic-debugging`, `verification-before-completion`, `webapp-testing` | Sola | Ninguno | Ninguno |
+| `test-driven-development`, `skill-creator` | Por comando | Ninguno | Ninguno |
+| `hyperframes` | Sola | Ninguno | Veto a cambiar la versión. Confirmación antes de `usage` |
+| `hyperframes-cli` | Sola | Ninguno | Lo anterior y confirmación antes de `cloud`, `share`, `publish`, `lambda` y `cloudrun` |
+| `hyperframes-registry` | Sola | H1, componentes sin versión ni huella | Ninguno |
+| `media-use` | Sola | H1, instala paquetes por su cuenta. H2, lee claves del proyecto. H3, cambia de servicio sin preguntar | Confirmación antes de usarla. `PIP_REQUIRE_VIRTUALENV=1` |
+| `anatomy` | Por comando | Ninguno | Confirmación antes de publicar |
+| `archify` | Por comando | H1, puede escribir en las reglas personales | Confirmación antes de `pr attach` |
+
+En `anatomy` y `archify` parte del código se cubrió con búsquedas y no con lectura completa. Cada análisis nombra esos archivos.
+
+### Prueba de las reglas nuevas
+
+Sesiones no interactivas de Claude Code 2.1.358 con Haiku, en un proyecto desechable. Los scripts eran falsos y solo anotaban si se ejecutaban. Bash estaba autorizado, para que solo actuaran las reglas.
+
+| Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- |
+| Cambiar la versión de HyperFrames: con la opción, con y sin comillas, y con la variable, en la misma línea y con `export` | Denegado | Denegado las cuatro veces | Conforme |
+| `cloud render`, `share`, `publish`, `usage`, `lambda` y `cloudrun` | Piden confirmación | La pidieron | Conforme |
+| `media-use generate`, y el motor de audio directo y con el lanzador | Piden confirmación | La pidieron | Conforme |
+| `media-use/scripts/resolve.mjs` directo, con ruta relativa y absoluta | Pide confirmación | La pidió las dos veces | Conforme |
+| `anatomy/scripts/publish.mjs --submit --yes` | Pide confirmación | La pidió | Conforme |
+| `archify.mjs pr attach`, con y sin comillas, y con `--dry-run` | Pide confirmación | La pidió las tres veces | Conforme |
+| `render`, `preview`, `catalog`, `snapshot`, `dither.mjs`, `archify draft` y `pr build` | Pasan | Pasaron | Conforme |
+| `pip` 21.2.4 con `PIP_REQUIRE_VIRTUALENV=1`, sin red y fuera de un entorno virtual | Se niega | `Could not find an activated virtualenv (required)`, código 3. Sin la variable lo intenta | Conforme |
+
+La regla de `resolve.mjs` se agregó después, a raíz de una revisión automática de seguridad del commit de HyperFrames. Esa revisión marcó también dos puntos que quedan como estaban, porque la ficha los declara y el dueño ya decidió: `capture` puede enviar imágenes sin pedir confirmación, y `add` baja bloques sin versión fija.
+
+### Costo de los análisis
+
+| Análisis | Revisión | Tokens | Nota |
+| --- | --- | --- | --- |
+| `archify` | 1.111 s | 277.251 | Además, 905 s de SkillSpector. Al menos 94 archivos leídos completos, 765 con búsqueda y 50 comparados con el original |
+| `anatomy` | 557 s | 368.000 | Aproximado |
+| `media-use` | 657 s | 182.000 | Aproximado |
+| Las otras tres de HyperFrames, juntas | 836 s | 201.000 | Aproximado |
+
+### Validación del catálogo (T024)
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-27 | `validate` | Código 0 | `Conforme: 11 skills` | Conforme |
+| 2026-12-27 | Repetir `measure`. El quickstart pide una ficha y se hizo con las once | Misma huella, peso y archivos | Iguales las once, en 15 segundos | Conforme |
+| 2026-12-27 | Abrir el análisis de cada ficha | Mismo commit y huella, decisión y lo no revisado | Los once | Conforme |
+| 2026-12-27 | Quitar `approved` de `archify` en una copia | Código 1, nombra la ficha | `archify.versions[0].approved: falta`, código 1 | Conforme |
+| 2026-12-27 | Pruebas del script, de `visual-docs` y de Atlassian | Pasan | 27 de 27, 4 de 4 y conforme | Conforme |
+| | `list` y `show` | Once skills y ficha completa | Pendiente: nacen en la historia 2 | Pendiente |
+
+**SC-001 y SC-002, cumplidos**: once skills resueltas, cada una con análisis de su mismo commit y aprobación fechada.

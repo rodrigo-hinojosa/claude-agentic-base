@@ -67,7 +67,7 @@ Leído en los archivos originales, sin ejecutarlos. Son insumos para el análisi
 | Las cuatro de HyperFrames | Envían una nota de uso al partir, datos de uso y un reporte después de cada video | `HYPERFRAMES_NO_TELEMETRY=1`. El código de `feedback` y de los eventos lo respeta |
 | `hyperframes-cli` | `init` instala otras skills de HyperFrames si faltan | `HYPERFRAMES_SKIP_SKILLS=1`. Según su documentación, así "an install pinned to one commit stays pinned" |
 | `hyperframes-cli` | Avisa de versiones nuevas | `HYPERFRAMES_NO_UPDATE_CHECK=1` |
-| `media-use` | Sugiere instalar paquetes opcionales con `pip` o `uv` sin versión, y puede usar una cuenta de HeyGen | Instrucción: solo paquetes y versiones de la ficha |
+| `media-use` | Sugiere instalar paquetes opcionales con `pip` o `uv` sin versión, y puede usar una cuenta de HeyGen. Corregido el 27-12-2026: su motor de audio también instala paquetes por su cuenta (`reviews/media-use-dcfdf97.md`, H1) | Instrucción: solo paquetes y versiones de la ficha. No alcanza para lo que el motor instala solo |
 | `archify` | Consulta si hay versión nueva y agrega a la página un botón para actualizarse | `ARCHIFY_UPDATE_CHECK_DISABLED=1` |
 | `archify` | Si se le pide cambiar de modo, escribe en el archivo de reglas personales | Instrucción. Requiere la aceptación del dueño (FR-010) |
 
@@ -200,9 +200,9 @@ El formato y los criterios de gravedad están en [contracts/security-review.md](
 
 | Vacío | Tratamiento |
 | --- | --- |
-| No leí en el código del programa cómo respeta `HYPERFRAMES_SKIP_SKILLS` y `HYPERFRAMES_NO_UPDATE_CHECK`. El hook `protect-secrets` bloqueó esa búsqueda por un falso positivo con `process.env` | Consta en su documentación. Se comprueba en la prueba en vivo de HyperFrames |
+| Cómo respeta el programa `HYPERFRAMES_SKIP_SKILLS` y `HYPERFRAMES_NO_UPDATE_CHECK` | Resuelto el 27-12-2026: se leyó en el paquete 0.10.76 (`reviews/hyperframes-dcfdf97.md`, Detalle). Falta la prueba en vivo de HyperFrames |
 | Versión mínima de Git: `Sin información registrada` | Probado con 2.53.0. El script informa el error de Git si falta una opción |
-| Costo del análisis de `archify`, con 789 archivos | Se mide al hacerlo. Es la primera skill que podría quedar excluida o pospuesta |
+| Costo del análisis de `archify`, con 789 archivos | Medido: unos 34 minutos de herramientas y revisión, y 277.000 tokens. Detalle en [evidence.md](evidence.md). El dueño la aprobó |
 | Otras skills de HyperFrames que las cuatro citan, como `/slideshow` | La ficha las lista como no incluidas |
 | Linux | El diseño no usa nada propio de macOS, pero no se probó. Se declara en el README |
 

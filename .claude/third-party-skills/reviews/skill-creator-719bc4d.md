@@ -16,7 +16,7 @@ Ayuda a crear, probar y mejorar skills. No envía datos a servicios nuevos ni le
 
 | Pasada | Hecha | Alcance |
 | --- | --- | --- |
-| 1. SkillSpector 2.14.0, sin modelo y sin red | Sí | 18 archivos, 9 avisos. Cuatro quedaron como hallazgo |
+| 1. SkillSpector 2.14.0, sin modelo y sin red | Sí | 16 de 18 archivos por completo. Las dos páginas, `viewer.html` y `eval_review.html`, quedaron parciales, y se cubrieron con la lectura. 9 avisos, algunos confirmados como hallazgo |
 | 2. Búsqueda por categoría | Sí | 18 archivos de texto. Sin caracteres invisibles ni instrucciones para ocultar algo |
 | 3. Lectura | Sí | Todas las instrucciones, los 9 scripts y el código de las 2 páginas. De los estilos solo se comprobó que no cargan nada externo |
 | 4. Comparación con el paquete oficial | Sí | `xlsx` 0.20.3, que el visor carga desde internet. La huella que exige el visor coincide con el archivo oficial y con su paquete |

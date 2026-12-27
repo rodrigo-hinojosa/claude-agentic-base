@@ -11,7 +11,8 @@
     "HYPERFRAMES_STANDALONE_CLI_VERSION": "<versión de la ficha>",
     "HYPERFRAMES_SKIP_SKILLS": "1",
     "HYPERFRAMES_NO_UPDATE_CHECK": "1",
-    "ARCHIFY_UPDATE_CHECK_DISABLED": "1"
+    "ARCHIFY_UPDATE_CHECK_DISABLED": "1",
+    "PIP_REQUIRE_VIRTUALENV": "1"
   },
   "skillOverrides": {
     "anatomy": "user-invocable-only",
@@ -21,11 +22,24 @@
   },
   "permissions": {
     "ask": [
-      "Bash(python3 .claude/scripts/third-party-skills.py *--yes*)"
+      "Bash(python3 .claude/scripts/third-party-skills.py *--yes*)",
+      "Bash(*plugin-cli.mjs* cloud *)",
+      "Bash(*plugin-cli.mjs* share*)",
+      "Bash(*plugin-cli.mjs* publish*)",
+      "Bash(*plugin-cli.mjs* usage*)",
+      "Bash(*plugin-cli.mjs* lambda *)",
+      "Bash(*plugin-cli.mjs* cloudrun *)",
+      "Bash(*plugin-cli.mjs* media-use *)",
+      "Bash(*media-use/audio/scripts/*)",
+      "Bash(*media-use/scripts/resolve.mjs*)",
+      "Bash(*anatomy/scripts/publish.mjs*)",
+      "Bash(*archify.mjs* pr attach *)"
     ],
     "deny": [
       "Bash(npx hyperframes *)",
       "Bash(npx * hyperframes *)",
+      "Bash(*plugin-cli.mjs* --cli-version *)",
+      "Bash(*HYPERFRAMES_STANDALONE_CLI_VERSION=*)",
       "Bash(npx skills *)",
       "Bash(npx * skills *)"
     ]
@@ -37,18 +51,25 @@ Las reglas actuales de `permissions` no cambian. `npx hyperframes@<versión> …
 
 La versión de HyperFrames es una copia declarada de la ficha. `verify` y `validate` fallan si difieren.
 
+Las reglas sobre `plugin-cli.mjs`, `media-use`, `anatomy` y `archify`, y `PIP_REQUIRE_VIRTUALENV`, se agregaron el 27-12-2026. Nacen de los análisis y de la decisión del dueño (T021 a T023).
+
+`PIP_REQUIRE_VIRTUALENV` alcanza a todo `pip` que corra dentro de Claude Code en el proyecto, aunque no se instale ninguna skill. Quien no quiera ese límite lo cambia en `settings.local.json`.
+
 ## 2. Qué sostiene cada límite (FR-027)
 
 | Límite | Lo sostiene | Hasta dónde llega |
 | --- | --- | --- |
 | Cuatro skills se usan solo con su comando | **Bloqueo del sistema** | Agente y subagentes. No alcanza a plugins ni a skills de claude.ai |
-| HyperFrames usa la versión de la ficha | **Bloqueo del sistema**, por variable y veto | Dentro de Claude Code. Una forma distinta de escribir el comando podría eludir el veto |
-| HyperFrames no envía datos ni reportes | **Bloqueo del sistema**, por variable | Dentro de Claude Code. En una terminal propia, la persona debe definirla |
+| HyperFrames usa la versión de la ficha | **Bloqueo del sistema**, por variable y veto | Dentro de Claude Code. Una forma distinta de escribir el comando podría eludir el veto. Ninguna regla detecta que se quite la variable con `unset` o `env -u`, y en ese caso se usaría la versión más nueva |
+| HyperFrames no envía datos de uso ni reportes | **Bloqueo del sistema**, por variable | Dentro de Claude Code. En una terminal propia, la persona debe definirla. No alcanza a `capture`, que envía imágenes del sitio a un servicio de IA si encuentra su clave: se declara en la ficha |
+| Subir, publicar o consultar el consumo con HyperFrames, usar `media-use`, publicar con `anatomy` y publicar en un pull request con `archify` requieren confirmar | **Bloqueo del sistema**, por regla `ask` | Dentro de Claude Code, y solo con las rutas y comandos que nombra cada regla. La persona ve el comando, no el costo ni el destino |
+| `pip` no instala fuera de un entorno virtual | **Bloqueo del sistema**, por variable | Dentro de Claude Code. En un entorno virtual sí instala, y no fija la versión |
 | No se instala con `npx skills` | **Bloqueo del sistema**, por veto | Igual que el anterior |
 | Aplicar cambios con el script requiere confirmar | **Bloqueo del sistema** | Llamadas con la ruta indicada en la regla |
 | Spec-kit prevalece sobre las skills de terceros | **Instrucción** | Nada impide que el agente la ignore |
 | Un pedido visual usa la skill del criterio | **Instrucción**, salvo `archify` y `anatomy`, que además están bloqueadas | Igual |
-| Los paquetes opcionales de `media-use` usan la versión de la ficha | **Instrucción** | Igual |
+| Los paquetes opcionales de `media-use` usan la versión de la ficha | **Instrucción** | Nada impide que el agente la ignore |
+| Los bloques de HyperFrames se revisan antes de previsualizarlos | **Instrucción** | Igual. Se bajan sin versión ni huella: riesgo aceptado por el dueño |
 | `archify` no escribe reglas personales sin un pedido explícito | **Instrucción** | Igual. Claude Code puede pedir permiso para escribir fuera del proyecto, según el modo |
 
 Quien quiera cambiar un límite solo para sí usa `settings.local.json`, que prevalece sobre la configuración del proyecto.

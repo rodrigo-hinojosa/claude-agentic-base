@@ -7,6 +7,69 @@
   },
   "skills": [
     {
+      "name": "skill-creator",
+      "purpose": "Crea, prueba y mejora skills",
+      "repository": "https://github.com/anthropics/skills",
+      "status": "available",
+      "activation": "command",
+      "related": [],
+      "not_included": [],
+      "notes": [
+        "La optimización de la descripción es opcional y puede abrir hasta 300 sesiones de Claude, con la cuota de la cuenta. Se reduce con --max-iterations y --runs-per-query.",
+        "El visor de resultados cierra el programa que esté usando el puerto 3117. Se evita con --static o con --port.",
+        "No debe usarse sobre skills instaladas desde el catálogo: dejarían de coincidir con su huella.",
+        "Las skills propias del proyecto siguen el flujo spec-kit y la regla 06 de nomenclatura."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+          "label": "2026-12-22",
+          "path": "skills/skill-creator",
+          "license": {
+            "id": "Apache-2.0",
+            "file": "LICENSE.txt",
+            "added": false
+          },
+          "requires": [
+            {
+              "name": "Python 3.10 o posterior",
+              "command": "python3"
+            },
+            {
+              "name": "Claude Code, para las pruebas automáticas",
+              "command": "claude"
+            },
+            {
+              "name": "PyYAML, solo para validar y empaquetar"
+            }
+          ],
+          "services": [],
+          "sends": [
+            {
+              "what": "La dirección IP y el navegador, al abrir los reportes. No envía su contenido",
+              "to": "Google Fonts y cdn.sheetjs.com",
+              "enable": "Ocurre siempre que se abre un reporte con conexión"
+            }
+          ],
+          "downloads": [
+            {
+              "name": "xlsx",
+              "from": "cdn.sheetjs.com, con huella exigida por el visor",
+              "version": "0.20.3"
+            }
+          ],
+          "settings": {},
+          "files": 18,
+          "size_kb": 220,
+          "fingerprint": "3b4b276a2c9612c5eb31ddea47806298a2d13f7d74f40d46d6d47cbef700f453",
+          "review": "reviews/skill-creator-719bc4d.md",
+          "approved": "2026-12-27",
+          "accepted_risks": []
+        }
+      ]
+    },
+    {
       "name": "systematic-debugging",
       "purpose": "Método para encontrar la causa de un error antes de corregirlo",
       "repository": "https://github.com/obra/superpowers",
@@ -118,6 +181,54 @@
           "size_kb": 5,
           "fingerprint": "368350d3eba622b8040459064649ad85340506e753028d38ee3af7017a189458",
           "review": "reviews/verification-before-completion-522986d.md",
+          "approved": "2026-12-27",
+          "accepted_risks": []
+        }
+      ]
+    },
+    {
+      "name": "webapp-testing",
+      "purpose": "Prueba aplicaciones web locales con Playwright y Python",
+      "repository": "https://github.com/anthropics/skills",
+      "status": "available",
+      "activation": "auto",
+      "related": [],
+      "not_included": [],
+      "notes": [
+        "Su script ejecuta en la terminal el comando que se le entregue. No conviene autorizarlo de forma permanente.",
+        "Los ejemplos guardan archivos en /mnt/user-data/outputs, que no existe en un equipo normal. Hay que cambiar esa ruta."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+          "label": "2026-12-22",
+          "path": "skills/webapp-testing",
+          "license": {
+            "id": "Apache-2.0",
+            "file": "LICENSE.txt",
+            "added": false
+          },
+          "requires": [
+            {
+              "name": "Python 3",
+              "command": "python3"
+            },
+            {
+              "name": "Playwright para Python"
+            },
+            {
+              "name": "Chromium, instalado con Playwright"
+            }
+          ],
+          "services": [],
+          "sends": [],
+          "downloads": [],
+          "settings": {},
+          "files": 6,
+          "size_kb": 22,
+          "fingerprint": "284e5470eeabe0cd761e71869b823b7305b6e22cf1ca071eb92ddac5b165efd7",
+          "review": "reviews/webapp-testing-719bc4d.md",
           "approved": "2026-12-27",
           "accepted_risks": []
         }

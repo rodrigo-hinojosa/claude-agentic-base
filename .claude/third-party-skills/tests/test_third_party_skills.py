@@ -700,6 +700,11 @@ class Install(Project):
         (self.project / ".claude/settings.json").unlink()
         self.unchanged(1, "install", "beta", "--yes", text='"BETA_VERSION": "1.2.0"')
 
+    def test_missing_settings_are_shown_for_an_installed_skill(self):
+        self.expect(0, "install", "alpha", "beta", "--yes")
+        self.save(settings={"env": {"BETA_VERSION": "1.2.0"}})
+        self.unchanged(1, "install", text=('"alpha": "user-invocable-only"', "beta: ya está instalada"))
+
     def test_own_skill_is_never_touched(self):
         own = self.installed("alpha")
         for kind, create, remove in (
@@ -847,7 +852,7 @@ class Install(Project):
                 path = self.project / ".claude" / name
                 shutil.rmtree(path, ignore_errors=True)
                 path.symlink_to(outside)
-                self.expect(2, "install", "alpha", "--yes", text="fuera del proyecto")
+                self.expect(2, "install", "alpha", "--yes", text="es un enlace")
                 self.assertEqual(list(outside.iterdir()), [])
                 path.unlink()
         secret = self.temporary / "secret"
@@ -856,6 +861,21 @@ class Install(Project):
         (self.project / ".claude/skills/.gitignore").symlink_to(secret)
         self.unchanged(1, "install", "alpha", "--yes", text="enlace")
         self.assertEqual(secret.read_text(), "secreto")
+
+    def test_links_inside_the_project_are_rejected_too(self):
+        """Limpiar .work a través de un enlace borraría código del proyecto."""
+        code = self.project / "src/module/main.py"
+        code.parent.mkdir(parents=True)
+        code.write_text("código")
+        work = self.state / ".work"
+        for link, target in ((work, code.parent.parent), (work / "previous", code.parent.parent), (work / "lock", code)):
+            with self.subTest(link.name):
+                shutil.rmtree(work, ignore_errors=True)
+                link.parent.mkdir(exist_ok=True)
+                link.symlink_to(target)
+                self.unchanged(2, "install", "alpha", "--yes", text="es un enlace")
+                self.assertEqual(code.read_text(), "código")
+                link.unlink()
 
     def test_exclusion_keeps_the_rest(self):
         ignore = self.project / ".claude/skills/.gitignore"

@@ -174,6 +174,7 @@ El dueño dejó decidido:
 | --- | --- | --- | --- |
 | T027 | El modelo de datos buscaba skills de plugins solo en `skills/`. HyperFrames las deja en la raíz del plugin, y el repositorio de Anthropic reparte las suyas entre varios plugins | Mirar también la raíz y las carpetas que declara el plugin. Si su entrada nombra las skills, contar solo esas | Así lo describe la documentación de Claude Code. Buscar solo en `skills/` daría omisiones y avisos falsos |
 | T030 | La copia pesaba 202 KB más, sobre el tope de 200 de SC-003 | Mantener el tope. Las pruebas del script, 50 KB, quedan fuera de la copia con `export-ignore` en `.gitattributes` | Solo sirven para mantener la base. Se revierte borrando una línea |
+| T028 | El script aceptaba `.claude/skills`, `installed/` o `.work/` como enlaces si apuntaban dentro del proyecto | Rechazar todo enlace en esas carpetas | Limpiar `.work/` a través de un enlace borraba código del proyecto. Quien tenga `.claude/skills` enlazada a otra carpeta debe reemplazarla por una común para usar el script |
 
 ## Historia 2: instalar solo las elegidas
 
@@ -198,3 +199,9 @@ Proyectos temporales creados con `git archive`, en macOS, con los plugins person
 Las fallas provocadas de SC-007 están en las pruebas sin red: huella distinta, commit inexistente, falla de descarga, carpeta sin permiso y un corte antes y después de cada escritura. En todas, el proyecto queda como estaba.
 
 **Error encontrado en vivo.** La primera corrida informó "Plugins: no comprobado". Los plugins integrados en Claude Code no traen `installPath` y la lectura descartaba la lista completa. Se corrigió, con su prueba.
+
+**Revisión automática de seguridad.** Un plugin del dueño revisó el commit `67c7572` y encontró tres defectos. Se reprodujeron con pruebas y se corrigieron:
+
+1. Si `.work/lock` era un enlace, abrirlo vaciaba el archivo al que apuntaba.
+2. Si `.work/` era un enlace a otra carpeta del proyecto, la limpieza borraba su contenido.
+3. `install` terminaba con código 0 aunque a una skill ya instalada le faltaran sus controles en `settings.json`.

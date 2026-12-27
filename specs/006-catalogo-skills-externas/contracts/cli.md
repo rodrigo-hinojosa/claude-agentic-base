@@ -56,7 +56,7 @@ Con varias skills, cada una se resuelve por separado y el código es el más gra
 ### `install`
 
 1. Rechaza lo que no está en el catálogo, lo excluido y lo retirado, con su motivo.
-2. Comprueba que `settings.json` tenga las variables y los límites de la versión que va a instalar. Si falta algo, muestra el fragmento que hay que agregar y no instala.
+2. Comprueba que `settings.json` tenga las variables y los límites de la versión que va a instalar. Si falta algo, muestra el fragmento que hay que agregar y no instala. También lo comprueba, y termina con código 1, cuando la skill ya estaba instalada.
 3. Busca duplicados e informa qué carpeta de configuración revisó. Si no pudo consultar los plugins, dice "no comprobado".
 4. Muestra peso, licencia, requisitos, servicios, envíos, avisos y relacionadas que faltan. Ofrece sumarlas. Dice qué requisitos no encuentra en la máquina: busca el comando, sin ejecutarlo ni comprobar su versión. Que falte uno no impide instalar.
 5. Pide confirmación.
@@ -99,5 +99,5 @@ Una skill omitida por duplicado igual se agrega a la selección cuando se pidió
 - Una interrupción en cualquier punto deja la skill anterior o la nueva, nunca una mezcla. Si el proceso muere sin poder reponerla, la anterior queda en `.work/previous/` y la siguiente escritura la devuelve a su lugar.
 - Los restos de `.work/` se limpian en la siguiente ejecución que pueda escribir.
 - Dos ejecuciones no escriben a la vez: la segunda termina con código 2.
-- Si un enlace lleva alguna de esas carpetas fuera del proyecto, no se escribe.
+- Si alguna de esas carpetas es un enlace, no se escribe, aunque apunte dentro del proyecto: limpiar `.work/` a través de él borraría otros archivos.
 - La selección, el catálogo y la exclusión se escriben en un archivo temporal y se reemplazan de una vez.

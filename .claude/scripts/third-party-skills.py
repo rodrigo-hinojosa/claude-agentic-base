@@ -105,18 +105,18 @@ def git(folder, *args, data=None):
     return result.stdout
 
 
-def check_inside(*folders):
-    """Un enlace en el proyecto podría llevar una escritura a otra parte del equipo."""
-    for folder in folders:
-        if ROOT not in folder.resolve().parents:
-            raise Stop(f"{folder.relative_to(ROOT)} lleva fuera del proyecto. No se escribe ahí.")
+def reject_links(*paths):
+    """Un enlace podría llevar una escritura, o la limpieza de .work, a archivos de la persona."""
+    for path in paths:
+        if path.resolve() != path:
+            raise Stop(f"{path.relative_to(ROOT)} es un enlace o pasa por uno. No se escribe ahí.")
 
 
 @contextlib.contextmanager
 def workspace():
     """Carpeta temporal dentro del proyecto. Se borra siempre al salir."""
     base = in_state(".work")
-    check_inside(base)
+    reject_links(base)
     base.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=base) as folder:
         yield Path(folder)
@@ -588,14 +588,14 @@ def exclusive():
     import fcntl  # solo aquí, para que los comandos de lectura no dependan de él
 
     work = in_state(".work")
-    check_inside(in_claude("skills"), in_state("installed"), work)
+    previous = work / "previous"
+    reject_links(in_claude("skills"), in_state("installed"), work, previous, work / "lock")
     work.mkdir(parents=True, exist_ok=True)
-    with open(work / "lock", "w") as lock:
+    with open(work / "lock", "a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise Stop("Hay otra ejecución en curso. Espera a que termine y repite el comando.")
-        previous = work / "previous"
         for kept in list(previous.iterdir()) if previous.is_dir() else ():
             if not os.path.lexists(folder_of(kept.name)):
                 os.replace(kept, folder_of(kept.name))
@@ -943,11 +943,11 @@ def install(options):
                     raise Stop(f"ya existe .claude/skills/{name} y no la instaló este script. No se toca.", 1)
                 if state == MODIFIED:
                     raise Stop("tiene cambios locales. No se toca. Míralos con verify.", 1)
+                check_settings(skill, version, settings)
                 ready = state == INTACT and found["fingerprint"] == version["fingerprint"]
                 if ready and name in selection:
                     print(f"{name}: ya está instalada, {version['label']}.{newer_notice(skill, version)}")
                     continue
-                check_settings(skill, version, settings)
                 plan.append((skill, version, found, ready))
             except Stop as stop:
                 print(f"{name}: {stop}")

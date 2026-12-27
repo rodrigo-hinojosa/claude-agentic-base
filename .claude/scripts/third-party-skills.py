@@ -497,7 +497,9 @@ def checked(pattern, message):
 def check_output(folder):
     """Claude Code podría cargar lo que quede en el proyecto o en su configuración sin revisar."""
     folder = Path(folder).expanduser().resolve()
-    if ROOT in (folder, *folder.parents) or any(part.casefold().startswith(".claude") for part in folder.parts):
+    # samefile y no el texto: macOS abre la misma carpeta escrita con otras mayúsculas.
+    inside = any(parent.exists() and parent.samefile(ROOT) for parent in (folder, *folder.parents))
+    if inside or any(part.casefold().startswith(".claude") for part in folder.parts):
         raise Stop("--output debe quedar fuera del proyecto y de toda carpeta de Claude Code.")
     if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
         raise Stop("--output debe ser una carpeta vacía.")

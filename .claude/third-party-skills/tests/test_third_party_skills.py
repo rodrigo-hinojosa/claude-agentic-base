@@ -256,8 +256,11 @@ class Measure(Case):
         (busy / "propio").write_text("x")
         self.expect(2, *self.args, "--output", busy, text="vac\u00eda")
         self.assertEqual([p.name for p in busy.iterdir()], ["propio"])
-        for target in (self.project / ".claude/skills/alpha", self.project / "review",
-                       self.temporary / ".Claude-otro/skills/alpha"):
+        targets = [self.project / ".claude/skills/alpha", self.project / "review",
+                   self.temporary / ".Claude-otro/skills/alpha"]
+        if (self.temporary / "PROJECT").exists():  # macOS no distingue may\u00fasculas
+            targets.append(self.temporary / "PROJECT/review")
+        for target in targets:
             self.expect(2, *self.args, "--output", target, text="fuera del proyecto")
             self.assertFalse(target.exists())
 

@@ -88,7 +88,7 @@ Algunos campos dependen del caso:
 6. Cada versión tiene `review`, el archivo existe y declara el mismo skill, commit y huella.
 7. `approved` presente en toda versión. Todo hallazgo grave del análisis aparece en `accepted_risks` con motivo.
 8. `related` solo nombra skills del catálogo.
-9. Cada `downloads` lleva versión exacta. No acepta `latest` ni rangos.
+9. Cada `downloads` lleva versión exacta. No acepta `latest` ni rangos. En npm exige tres números, porque `1.2` ahí es un rango.
 10. `settings.json` contiene las variables de cada versión `current` y el límite de cada skill con `activation: "command"`.
 
 ## 3. `selection.json`

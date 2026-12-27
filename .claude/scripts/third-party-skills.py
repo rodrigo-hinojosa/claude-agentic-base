@@ -46,6 +46,10 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 FINGERPRINT = re.compile(r"[0-9a-f]{64}")
 # Un comodín, un rango o `latest` dejarían que el programa cambie sin revisión.
 EXACT_VERSION = re.compile(r"\d+(\.\d+)+((-|\+|a|b|rc|\.dev|\.post)[0-9A-Za-z.+-]+)?")
+# En npm, `1.2` también es un rango: solo tres números fijan una versión.
+NPM_VERSION = re.compile(r"\d+\.\d+\.\d+([-+][0-9A-Za-z.+-]+)?")
+# Claude Code los carga como instrucciones o configuración al trabajar en esa carpeta.
+LOADED_FILES = re.compile(r"(^|/)(claude(\.local)?\.md$|\.mcp\.json$|\.claude/)", re.I)
 
 
 class Stop(Exception):
@@ -97,10 +101,8 @@ def workspace():
         yield Path(folder)
 
 
-def fetch_commit(repository, commit, folder):
-    """Trae el commit exacto y la lista de sus archivos, todavía sin contenido."""
-    store = folder / "store"
-    git(folder, "init", "-q", "--bare", "--template=", str(store))
+def open_store(repository, store):
+    git(store.parent, "init", "-q", "--bare", "--template=", str(store))
     for key, value in (
         ("remote.origin.url", clone_url(repository)),
         ("remote.origin.promisor", "true"),
@@ -112,6 +114,26 @@ def fetch_commit(repository, commit, folder):
         ("gc.auto", "0"),
     ):
         git(store, "config", key, value)
+    return store
+
+
+def find_origin(repository, commit, folder):
+    """Etiqueta o rama que publica el commit. GitHub también entrega los de cualquier fork."""
+    store = open_store(repository, folder / "history")
+    for line in git(store, "ls-remote", "--tags", "origin").decode().splitlines():
+        oid, _, ref = line.partition("\t")
+        if oid == commit:
+            return "etiqueta " + ref[len("refs/tags/"):].replace("^{}", "")
+    git(store, "fetch", "-q", "--no-tags", "--filter=tree:0", "origin", "+HEAD:refs/heads/main")
+    if commit in git(store, "rev-list", "refs/heads/main").decode().split():
+        return "rama principal"
+    raise Stop(f"{commit[:7]} no es una etiqueta ni está en la rama principal de {repository}. "
+               "Puede venir de un fork.")
+
+
+def fetch_commit(repository, commit, folder):
+    """Trae el commit exacto y la lista de sus archivos, todavía sin contenido."""
+    store = open_store(repository, folder / "store")
     try:
         git(store, "fetch", "-q", "--depth", "1", "--no-tags", "--filter=blob:none", "origin", commit)
         if git(store, "cat-file", "-t", commit).strip() != b"commit":
@@ -375,6 +397,9 @@ def check_version(skill, version):
         check_paths([path for path in (version["path"], version["license"]["file"]) if path])
     except Stop as error:
         yield f"{where}: {error}"
+    for download in version["downloads"]:
+        if download["from"].casefold() == "npm" and not NPM_VERSION.fullmatch(download["version"]):
+            yield f"{where}: {download['name']} {download['version']} es un rango en npm; faltan sus tres números"
     for key, value in version["settings"].items():
         if not isinstance(value, str):
             yield f"{where}: el ajuste {key} debe ser un texto"
@@ -470,11 +495,10 @@ def checked(pattern, message):
 
 
 def check_output(folder):
-    """Claude Code carga lo que esté en una carpeta `skills`: ahí no se deja nada sin revisar."""
+    """Claude Code podría cargar lo que quede en el proyecto o en su configuración sin revisar."""
     folder = Path(folder).expanduser().resolve()
-    parts = [part.casefold() for part in folder.parts]
-    if any(parent.startswith(".claude") and part == "skills" for parent, part in zip(parts, parts[1:])):
-        raise Stop("--output no puede estar dentro de una carpeta skills de Claude Code.")
+    if ROOT in (folder, *folder.parents) or any(part.casefold().startswith(".claude") for part in folder.parts):
+        raise Stop("--output debe quedar fuera del proyecto y de toda carpeta de Claude Code.")
     if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
         raise Stop("--output debe ser una carpeta vacía.")
     return folder
@@ -488,6 +512,8 @@ def measure(options):
     output = check_output(options.output) if options.output else None
 
     files = fetch_skill(options.repository, options.commit, options.path, options.license)
+    with workspace() as folder:
+        origin = find_origin(options.repository, options.commit, folder)
     if SKILL_FILE not in files:
         raise Stop(f"Esa carpeta no es una skill: falta {SKILL_FILE}.")
     entries = digests(files)
@@ -511,6 +537,7 @@ def measure(options):
     print(f"Nombre: {name}")
     print(f"Repositorio: {options.repository}")
     print(f"Commit: {options.commit}")
+    print(f"Origen: {origin}")
     print(f"Carpeta: {options.path or 'raíz del repositorio'}")
     print(f"Licencia: {', '.join(sorted(licenses)) or 'no está en la carpeta; indícala con --license'}")
     print(f"Archivos: {len(files)}")
@@ -518,6 +545,9 @@ def measure(options):
     print(f"Huella: {fingerprint(entries)}")
     if name != folder:
         print(f"Aviso: SKILL.md se llama {name} y su carpeta, {folder}. La ficha exige que coincidan.")
+    loaded = sorted(path for path in files if LOADED_FILES.search(path))
+    if loaded:
+        print(f"Aviso: Claude Code puede cargar estos archivos como instrucciones: {', '.join(loaded)}")
     return 0
 
 

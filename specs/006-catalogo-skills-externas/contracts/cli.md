@@ -26,7 +26,7 @@ Se puede ejecutar desde cualquier carpeta del proyecto. Mensajes en español. Si
 
 | Comando | Qué hace |
 | --- | --- |
-| `measure <repositorio> <commit> [--path <carpeta>] [--license <archivo>] [--output <carpeta>]` | Calcula archivos, peso y huella para armar una ficha. Con `--output`, deja el contenido en una carpeta vacía fuera de `.claude/skills/` para analizarlo |
+| `measure <repositorio> <commit> [--path <carpeta>] [--license <archivo>] [--output <carpeta>]` | Calcula archivos, peso y huella para armar una ficha. Se niega si el commit no es una etiqueta ni está en la rama principal, porque GitHub también entrega los de cualquier fork. Con `--output`, deja el contenido en una carpeta vacía fuera del proyecto para analizarlo |
 | `validate` | Comprueba el catálogo con las reglas de [catalog.md](catalog.md) §2 |
 
 ## 3. Opciones

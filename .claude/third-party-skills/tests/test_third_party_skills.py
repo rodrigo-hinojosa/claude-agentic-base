@@ -250,14 +250,15 @@ class Measure(Case):
         self.assertTrue(os.access(target / "run.sh", os.X_OK))
         self.assertIn(f"Huella: {tps.fingerprint(tps.scan(target))}", self.expected)
 
-    def test_output_must_be_an_empty_folder_outside_skills(self):
+    def test_output_must_be_an_empty_folder_outside_the_project(self):
         busy = self.temporary / "busy"
         busy.mkdir()
         (busy / "propio").write_text("x")
         self.expect(2, *self.args, "--output", busy, text="vac\u00eda")
         self.assertEqual([p.name for p in busy.iterdir()], ["propio"])
-        for target in (self.project / ".claude/skills/alpha", self.temporary / ".claude-otro/Skills/alpha"):
-            self.expect(2, *self.args, "--output", target, text="skills")
+        for target in (self.project / ".claude/skills/alpha", self.project / "review",
+                       self.temporary / ".Claude-otro/skills/alpha"):
+            self.expect(2, *self.args, "--output", target, text="fuera del proyecto")
             self.assertFalse(target.exists())
 
     def test_rejects_what_is_not_a_fixed_origin(self):
@@ -273,6 +274,28 @@ class Measure(Case):
         commit = self.origin.commit({"beta/SKILL.md": SKILL, "gamma/x": "x"})
         self.expect(0, "measure", REPOSITORY, commit, "--path", "beta", text="alpha")
         self.expect(2, "measure", REPOSITORY, commit, "--path", "gamma", text="SKILL.md")
+
+    def test_commit_must_belong_to_the_repository(self):
+        self.expect(0, *self.args, text="Origen: rama principal")
+        self.origin.git("tag", "-a", "v1", "-m", "v1")
+        self.expect(0, *self.args, text="Origen: etiqueta v1")
+        self.origin.commit({"alpha/SKILL.md": SKILL + "otra"})
+        self.origin.git("tag", "-d", "v1")
+        self.expect(0, *self.args, text="Origen: rama principal")
+        # Como en GitHub: el commit de un fork se puede pedir por la direcci\u00f3n del original.
+        self.origin.git("checkout", "-q", "-b", "fork")
+        foreign = self.origin.commit({"alpha/SKILL.md": SKILL + "ajena"})
+        self.origin.git("update-ref", "refs/pull/1/head", foreign)
+        self.origin.git("checkout", "-q", "main")
+        self.origin.git("branch", "-q", "-D", "fork")
+        target = self.temporary / "review"
+        self.expect(2, "measure", REPOSITORY, foreign, "--path", "alpha", "--output", target, text="fork")
+        self.assertFalse(target.exists())
+
+    def test_warns_about_files_loaded_as_instructions(self):
+        commit = self.origin.commit({"alpha/docs/claude.md": "x", "alpha/.claude/settings.json": "{}"})
+        self.expect(0, "measure", REPOSITORY, commit, "--path", "alpha",
+                    text=("docs/claude.md", ".claude/settings.json"))
 
     def test_options_cannot_be_abbreviated(self):
         self.expect(2, "measure", REPOSITORY, self.commit, "--pa", "alpha")
@@ -383,6 +406,7 @@ class Validate(Case):
             ("9 latest", lambda c: beta(c)["versions"][0]["downloads"][0].update(version="latest"), "latest"),
             ("9 rango", lambda c: beta(c)["versions"][0]["downloads"][0].update(version="^1.2.0"), "1.2.0"),
             ("9 comod\u00edn", lambda c: beta(c)["versions"][0]["downloads"][0].update(version="1.2.x"), "1.2.x"),
+            ("9 rango de npm", lambda c: beta(c)["versions"][0]["downloads"][0].update(version="1.2"), "npm"),
             ("excluida con versiones", lambda c: alpha(c).update(
                 status="excluded", excluded=c["skills"][2]["excluded"]), "excluida"),
             ("excluida sin motivo", lambda c: c["skills"][2].pop("excluded"), "excluded"),

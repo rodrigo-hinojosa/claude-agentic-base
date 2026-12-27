@@ -95,13 +95,13 @@ Cada alta presenta lo de `contracts/security-review.md` §5, y el dueño aprueba
 
 **Independent Test**: instalar dos skills, alterar una y verificar. Traer un catálogo de prueba con una versión nueva de la otra, actualizarla y quitar la alterada (`quickstart.md` §4).
 
-- [ ] T032 [US3] Agregar a `.claude/third-party-skills/tests/test_third_party_skills.py` las pruebas de `verify`, `update`, `remove` y `refresh`: los seis estados y su orden, cada tipo de alteración, manifiesto local adulterado, cambios locales con y sin `--discard-changes`, reposición tras una falla, y un catálogo nuevo con alta, versión, retiro y cambio de licencia. Deben fallar
-- [ ] T033 [US3] Implementar `verify` en `.claude/scripts/third-party-skills.py`, sin red y sin escribir. Clasifica según `data-model.md`, `Skill instalada y manifiesto.Clasificación al verificar`, e informa la fecha del catálogo y lo que falte en `settings.json` (FR-020)
-- [ ] T034 [US3] Implementar `update` en `.claude/scripts/third-party-skills.py` según `contracts/cli.md` §5: muestra los cambios, agrupa las skills que comparten una variable y repone la versión anterior si algo falla. Respeta las transiciones de `data-model.md`, `Versión.Estado` (FR-021, FR-023)
-- [ ] T035 [US3] Implementar `remove` en `.claude/scripts/third-party-skills.py` según `contracts/cli.md` §5, borrando solo lo que la instalación creó (FR-022, FR-023)
-- [ ] T036 [US3] Implementar `refresh` en `.claude/scripts/third-party-skills.py` según `contracts/cli.md` §5, con `--from` para una copia local (FR-005, FR-036, D14)
-- [ ] T037 [US3] Correr en vivo `quickstart.md` §4 en un proyecto temporal, y medir `verify` con las skills instaladas contra la meta de 2 segundos del plan. `refresh` se prueba con `--from`, porque el catálogo no está en `main` hasta integrar
-- [ ] T038 [US3] Registrar la fase en `specs/006-catalogo-skills-externas/evidence.md` y commitear con `feat: verificar, actualizar y quitar skills de terceros`
+- [X] T032 [US3] Agregar a `.claude/third-party-skills/tests/test_third_party_skills.py` las pruebas de `verify`, `update`, `remove` y `refresh`: los seis estados y su orden, cada tipo de alteración, manifiesto local adulterado, cambios locales con y sin `--discard-changes`, reposición tras una falla, y un catálogo nuevo con alta, versión, retiro y cambio de licencia. Deben fallar
+- [X] T033 [US3] Implementar `verify` en `.claude/scripts/third-party-skills.py`, sin red y sin escribir. Clasifica según `data-model.md`, `Skill instalada y manifiesto.Clasificación al verificar`, e informa la fecha del catálogo y lo que falte en `settings.json` (FR-020)
+- [X] T034 [US3] Implementar `update` en `.claude/scripts/third-party-skills.py` según `contracts/cli.md` §5: muestra los cambios, agrupa las skills que comparten una variable y repone la versión anterior si algo falla. Respeta las transiciones de `data-model.md`, `Versión.Estado` (FR-021, FR-023)
+- [X] T035 [US3] Implementar `remove` en `.claude/scripts/third-party-skills.py` según `contracts/cli.md` §5, borrando solo lo que la instalación creó (FR-022, FR-023)
+- [X] T036 [US3] Implementar `refresh` en `.claude/scripts/third-party-skills.py` según `contracts/cli.md` §5, con `--from` para una copia local (FR-005, FR-036, D14)
+- [X] T037 [US3] Correr en vivo `quickstart.md` §4 en un proyecto temporal, y medir `verify` con las skills instaladas contra la meta de 2 segundos del plan. `refresh` se prueba con `--from`, porque el catálogo no está en `main` hasta integrar
+- [X] T038 [US3] Registrar la fase en `specs/006-catalogo-skills-externas/evidence.md` y commitear con `feat: verificar, actualizar y quitar skills de terceros`
 
 **Checkpoint**: los nueve comandos del script funcionan. Detenerse y reportar.
 

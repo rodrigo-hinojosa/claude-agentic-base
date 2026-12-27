@@ -175,6 +175,9 @@ El dueño dejó decidido:
 | T027 | El modelo de datos buscaba skills de plugins solo en `skills/`. HyperFrames las deja en la raíz del plugin, y el repositorio de Anthropic reparte las suyas entre varios plugins | Mirar también la raíz y las carpetas que declara el plugin. Si su entrada nombra las skills, contar solo esas | Así lo describe la documentación de Claude Code. Buscar solo en `skills/` daría omisiones y avisos falsos |
 | T030 | La copia pesaba 202 KB más, sobre el tope de 200 de SC-003 | Mantener el tope. Las pruebas del script, 50 KB, quedan fuera de la copia con `export-ignore` en `.gitattributes` | Solo sirven para mantener la base. Se revierte borrando una línea |
 | T028 | El script aceptaba `.claude/skills`, `installed/` o `.work/` como enlaces si apuntaban dentro del proyecto | Rechazar todo enlace en esas carpetas | Limpiar `.work/` a través de un enlace borraba código del proyecto. Quien tenga `.claude/skills` enlazada a otra carpeta debe reemplazarla por una común para usar el script |
+| T033 | Una instalada que ya no está en la selección no tenía estado | `verify` la informa aparte, con código 1 | Pasa cuando otra persona la quita del proyecto. Claude Code la sigue cargando |
+| T034 | `--discard-changes` sobre una skill también podría borrar los cambios de otra que se actualiza junto | Solo vale para las nombradas. Si otra del grupo tiene cambios, no se actualiza ninguna | Perder cambios de algo que no se nombró no es una confirmación explícita (FR-023) |
+| T036 | Al traer el catálogo sobran análisis que ya nadie cita | Se borran solo los que citaba el catálogo anterior | Un análisis en preparación, que ningún catálogo cita, se conserva |
 
 ## Historia 2: instalar solo las elegidas
 
@@ -205,3 +208,20 @@ Las fallas provocadas de SC-007 están en las pruebas sin red: huella distinta, 
 1. Si `.work/lock` era un enlace, abrirlo vaciaba el archivo al que apuntaba.
 2. Si `.work/` era un enlace a otra carpeta del proyecto, la limpieza borraba su contenido.
 3. `install` terminaba con código 0 aunque a una skill ya instalada le faltaran sus controles en `settings.json`.
+
+## Historia 3: verificar, actualizar, quitar y traer cambios
+
+Proyectos temporales creados con `git archive`, en macOS. Para `update` y `refresh` se usó una versión anterior real de `skill-creator`, `b0cbd3d`, y una base de prueba con esa versión, la vigente y un retiro ficticio de `webapp-testing`.
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-27 | T032, pruebas nuevas antes del código | Fallan | Fallan las 34 | Conforme |
+| 2026-12-27 | Suite completa con el código | Pasa | 101 de 101. En cuatro procesos, 18 segundos | Conforme |
+| 2026-12-27 | `verify` con las once, sin red | Conforme, menos de 2 segundos | Código 0, entre 0,1 y 0,3 segundos | Conforme |
+| 2026-12-27 | Cambiar, agregar y borrar un archivo, y quitar un permiso, en `archify` (SC-006) | Modificada, y nombra el archivo | Las cuatro detectadas con el nombre del archivo, código 1 | Conforme |
+| 2026-12-27 | `update` y `remove --yes` sobre esa skill modificada | No la tocan | Código 1. Piden `--discard-changes` | Conforme |
+| 2026-12-27 | `refresh --from` hacia la base de prueba | Muestra ambos cambios, código 3 | Versión nueva con su cambio de licencia y retiro con su motivo. 0 archivos cambiados | Conforme |
+| 2026-12-27 | Lo mismo con `--yes`, y luego `verify` (SC-016) | Una desactualizada y una retirada | Así fue, con el motivo del retiro. Solo cambiaron el catálogo y un análisis | Conforme |
+| 2026-12-27 | `update skill-creator --yes` | Solo cambia lo pedido | Queda en la vigente. Cambia su línea de la selección | Conforme |
+| 2026-12-27 | `remove` de ambas | Borra solo lo instalado | Desaparecen carpetas, manifiestos, exclusión y selección | Conforme |
+| 2026-12-27 | `refresh` hacia la base real | Trae el catálogo | Código 2: `main` todavía no tiene el catálogo | Pendiente hasta integrar |

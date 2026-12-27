@@ -82,14 +82,16 @@ El manifiesto tiene una línea por archivo: SHA-256, permiso y ruta, ordenadas p
 
 | Orden | Estado | Condición |
 | --- | --- | --- |
-| 1 | Retirada | El commit seleccionado figura como `retired` |
-| 2 | Omitida por duplicado | No está instalada y la persona la tiene por otra vía |
-| 3 | Faltante | No está instalada |
+| 1 | Retirada | El commit seleccionado, o el que está instalado, figura como `retired`, o la skill quedó excluida |
+| 2 | Omitida por duplicado | Su carpeta no existe y la persona la tiene por otra vía |
+| 3 | Faltante | No está instalada. Si hay una carpeta que el script no instaló, lo dice |
 | 4 | Modificada | Algún archivo difiere, sobra o falta. Nombra cada uno |
-| 5 | Desactualizada | Intacta, pero el catálogo tiene otra versión `current` |
+| 5 | Desactualizada | Intacta, pero el catálogo tiene otra versión `current`, o el proyecto ya pide otra |
 | 6 | Conforme | Ninguna de las anteriores |
 
 Una modificada que además está desactualizada se informa como modificada, con una nota.
+
+Aparte de la selección, informa las instaladas que ya no están en ella, porque Claude Code las sigue cargando. Pasa cuando otra persona quita una skill del proyecto.
 
 ## Duplicado
 

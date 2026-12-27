@@ -71,18 +71,21 @@ Una skill omitida por duplicado igual se agrega a la selección cuando se pidió
 
 ### Los demás
 
-**`verify`** informa la fecha del catálogo, el estado de cada skill y, si está modificada, cada archivo cambiado, agregado o borrado. También informa si a `settings.json` le falta un límite o una variable de la versión seleccionada. No escribe nada.
+**`verify`** informa la fecha del catálogo, el estado de cada skill y, si está modificada, cada archivo cambiado, agregado o borrado. También informa si a `settings.json` le falta un límite o una variable de la versión seleccionada, y si hay una instalada fuera de la selección. No escribe nada. Consulta los plugins solo si falta alguna skill.
 
 **`update`** muestra versión actual, nueva y cualquier cambio de licencia, envíos, servicios o descargas. Aparta la versión anterior y la repone si algo falla. Las skills que comparten una variable, como las cuatro de HyperFrames, se actualizan juntas: pedir una incluye a las demás instaladas, y el plan lo muestra. Si la versión nueva exige otro valor en `settings.json`, aplica el paso 2 de `install`.
 
-**`remove`** borra la carpeta, el manifiesto, la línea de exclusión y la entrada de la selección. Nada más.
+- `--discard-changes` solo vale para las skills nombradas en el comando, o para todas si no se nombra ninguna. Si otra que se actualiza junto tiene cambios locales, no se actualiza el grupo.
+- Una que no está instalada en esta máquina, o cuyo contenido no cambia, solo se actualiza en la selección.
+
+**`remove`** borra la carpeta, el manifiesto, la línea de exclusión y la entrada de la selección. Nada más. Una carpeta que el script no instaló no se toca. Funciona aunque la selección pida algo que ya no está en el catálogo: es la forma de repararla.
 
 ### `refresh`
 
-1. Descarga `catalog.json` y `reviews/` de la base.
-2. Muestra skills nuevas, versiones nuevas, retiros y cambios de licencia.
+1. Descarga `catalog.json` y `reviews/` de la base: de la rama que nombra `source`, o de la principal si `--from` trae una dirección. Toma solo los análisis que el catálogo cita y comprueba todo con las reglas de `validate`. Si algo no cumple, no cambia nada.
+2. Muestra skills nuevas, versiones nuevas, retiros, cambios de licencia y cualquier otro dato distinto de las fichas. Dice cuáles están en la selección.
 3. Avisa si la copia local tiene versiones que la base no tiene, porque se perderían, o si el catálogo de la base es más antiguo.
-4. Pide confirmación y reemplaza solo esos archivos. No toca la selección ni las skills instaladas.
+4. Pide confirmación y reemplaza solo esos archivos. Borra los análisis que citaba el catálogo anterior y el nuevo no. No toca la selección ni las skills instaladas.
 5. Termina recomendando `verify`.
 
 ## 6. Lo que el script nunca hace

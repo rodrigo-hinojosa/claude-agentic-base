@@ -84,12 +84,13 @@ Algunos campos dependen del caso:
 2. Nombres únicos, en minúsculas, dígitos y guiones.
 3. `repository` con la forma `https://github.com/<dueño>/<repo>`.
 4. `commit` de 40 caracteres y `fingerprint` de 64, hexadecimales.
-5. A lo más una versión `current`, y es la primera de la lista.
+5. A lo más una versión `current`, y es la primera de la lista. Una skill disponible tiene al menos una versión.
 6. Cada versión tiene `review`, el archivo existe y declara el mismo skill, commit y huella.
 7. `approved` presente en toda versión. Todo hallazgo grave del análisis aparece en `accepted_risks` con motivo.
 8. `related` solo nombra skills del catálogo.
 9. Cada `downloads` lleva versión exacta. No acepta `latest` ni rangos. En npm exige tres números, porque `1.2` ahí es un rango.
-10. `settings.json` contiene las variables de cada versión `current` y el límite de cada skill con `activation: "command"`.
+10. Los textos y los ajustes no llevan caracteres de control, que podrían alterar lo que se ve en la terminal.
+11. `settings.json` contiene las variables de cada versión `current` y el límite de cada skill con `activation: "command"`.
 
 ## 3. `selection.json`
 

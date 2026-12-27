@@ -9,9 +9,15 @@ Uso, desde cualquier carpeta del proyecto:
     show <skill>      muestra la ficha completa de una skill
     install           instala la selección del proyecto: es el comando después de clonar
     install <skill>…  suma skills a la selección y las instala; con --all, todas
+    verify            compara lo instalado con el catálogo, sin red y sin cambiar nada
+    update [skill]…   lleva las elegidas a la versión vigente del catálogo
+    remove <skill>…   borra las instaladas y las saca de la selección
+    refresh           trae el catálogo vigente de la base
 
-    --yes                 aplica sin preguntar
-    --include-duplicates  instala también las que ya tienes por otra vía
+    --yes                  aplica sin preguntar
+    --include-duplicates   instala también las que ya tienes por otra vía
+    --discard-changes      deja que update y remove borren cambios locales
+    --from <base>          refresh usa esa copia de la base: una carpeta o su dirección
 
 Para quien mantiene la base:
 
@@ -31,6 +37,7 @@ Códigos de salida:
 import argparse
 import contextlib
 import datetime
+import functools
 import hashlib
 import json
 import os
@@ -152,19 +159,20 @@ def find_origin(repository, commit, folder):
                "Puede venir de un fork.")
 
 
-def fetch_commit(repository, commit, folder):
-    """Trae el commit exacto y la lista de sus archivos, todavía sin contenido."""
+def fetch_commit(repository, ref, folder):
+    """Trae un commit, o el último de una rama, y la lista de sus archivos sin su contenido."""
     store = open_store(repository, folder / "store")
     try:
-        git(store, "fetch", "-q", "--depth", "1", "--no-tags", "--filter=blob:none", "origin", commit)
-        if git(store, "cat-file", "-t", commit).strip() != b"commit":
+        git(store, "fetch", "-q", "--depth", "1", "--no-tags", "--filter=blob:none", "origin", ref)
+        commit = git(store, "rev-parse", "--verify", "FETCH_HEAD^{commit}").decode().strip()
+        if COMMIT.fullmatch(ref) and commit != ref:
             raise Stop("no es un commit")
     except Stop as error:
         # GitHub pide usuario cuando el repositorio no existe o es privado.
         gone = "terminal prompts disabled" in str(error)
-        raise Stop(f"No se pudo descargar {commit[:7]} de {repository}. "
+        raise Stop(f"No se pudo descargar {ref[:7] if COMMIT.fullmatch(ref) else ref} de {repository}. "
                    + ("El repositorio no existe o dejó de ser público." if gone else str(error)))
-    return store
+    return store, commit
 
 
 def fetch_files(store, commit, path="", license_file=None):
@@ -221,7 +229,8 @@ def read_blobs(store, oids):
 
 def fetch_skill(repository, commit, path="", license_file=None):
     with workspace() as folder:
-        return fetch_files(fetch_commit(repository, commit, folder), commit, path, license_file)
+        store, commit = fetch_commit(repository, commit, folder)
+        return fetch_files(store, commit, path, license_file)
 
 
 def check_paths(paths):
@@ -298,22 +307,28 @@ def unique_keys(pairs):
     return dict(pairs)
 
 
+def parse_json(content, name):
+    """Un JSON ilegible o con claves repetidas detiene el comando."""
+    try:
+        value = json.loads(content.decode("utf-8"), object_pairs_hook=unique_keys)
+    except (ValueError, RecursionError) as error:
+        raise Stop(f"{name}: JSON inválido ({error})", 1)
+    if not isinstance(value, dict):
+        raise Stop(f"{name}: debe ser un objeto JSON", 1)
+    return value
+
+
 def load_json(path):
-    """Un archivo ausente, ilegible o con claves repetidas detiene el comando."""
     name = path.relative_to(ROOT).as_posix()
     try:
-        content = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+        return parse_json(path.read_bytes(), name)
     except FileNotFoundError:
         raise Stop(f"{name}: no existe", 1)
-    except ValueError as error:
-        raise Stop(f"{name}: JSON inválido ({error})", 1)
-    if not isinstance(content, dict):
-        raise Stop(f"{name}: debe ser un objeto JSON", 1)
-    return content
 
 
-def read_catalog():
-    catalog = load_json(in_state("catalog.json"))
+def read_catalog(content=None):
+    """El catálogo del proyecto, o uno recibido, si este script conoce su formato."""
+    catalog = load_json(in_state("catalog.json")) if content is None else parse_json(content, "catalog.json")
     schema = catalog.get("schema")
     if type(schema) is not int or schema < 1:
         raise Stop("catalog.json: falta schema o no es un número", 1)
@@ -335,8 +350,8 @@ def load_settings():
     return load_json(in_claude("settings.json")) if in_claude("settings.json").exists() else {}
 
 
-def load_selection(catalog):
-    """{skill: commit} que eligió el proyecto. Solo admite lo que está en el catálogo."""
+def read_selection():
+    """{skill: commit} que eligió el proyecto, sin compararlo con el catálogo."""
     path = in_state("selection.json")
     if read_text(path) is None:
         return {}
@@ -344,13 +359,18 @@ def load_selection(catalog):
     selected = content.get("skills")
     if content.get("schema") != SCHEMA or not isinstance(selected, dict):
         raise Stop("selection.json: formato desconocido", 1)
-    skills = by_name(catalog)
+    return selected
+
+
+def load_selection(catalog):
+    """La selección, si todo lo que nombra está en el catálogo."""
+    selected, skills = read_selection(), by_name(catalog)
     for name, commit in selected.items():
         if name not in skills:
             raise Stop(f"selection.json: {name!r} no está en el catálogo", 1)
         if skills[name]["status"] != "excluded" and not find_version(skills[name], commit):
             raise Stop(f"selection.json: {name} pide el commit {commit!r}, que no está en el catálogo. "
-                       "Trae el catálogo vigente, o quita la skill y vuelve a instalarla.", 1)
+                       f"Trae el catálogo vigente con refresh, o quítala con remove {name} y vuelve a instalarla.", 1)
     return selected
 
 
@@ -427,7 +447,7 @@ def check_shape(value, shape, where):
         yield f"{where}: tiene caracteres de control, que podrían alterar lo que se ve en la terminal"
 
 
-def check_skill(skill, names):
+def check_skill(skill, names, read):
     """Reglas de una ficha que ya tiene la forma correcta."""
     name, versions = skill["name"], skill["versions"]
     for related in skill["related"]:
@@ -440,8 +460,10 @@ def check_skill(skill, names):
         if versions:
             yield f"{name}: está excluida y no puede tener versiones"
         if not problems:
-            yield from check_review(skill["excluded"]["review"], name)
+            yield from check_review(skill["excluded"]["review"], name, read)
         return
+    if not versions:
+        yield f"{name}: no tiene versiones"
     current = [index for index, version in enumerate(versions) if version["status"] == "current"]
     if len(current) > 1:
         yield f"{name}: tiene más de una versión vigente"
@@ -451,10 +473,10 @@ def check_skill(skill, names):
     for commit in sorted({commit for commit in commits if commits.count(commit) > 1}):
         yield f"{name}: el commit {commit[:7]} está repetido"
     for version in versions:
-        yield from check_version(skill, version)
+        yield from check_version(skill, version, read)
 
 
-def check_version(skill, version):
+def check_version(skill, version, read):
     name, commit = skill["name"], version["commit"]
     where = f"{name} {commit[:7]}"
     folder = (version["path"] or skill["repository"]).rsplit("/", 1)[-1]
@@ -468,24 +490,27 @@ def check_version(skill, version):
         if download["from"].casefold() == "npm" and not NPM_VERSION.fullmatch(download["version"]):
             yield f"{where}: {download['name']} {download['version']} es un rango en npm; faltan sus tres números"
     for key, value in version["settings"].items():
-        if not isinstance(value, str):
-            yield f"{where}: el ajuste {key} debe ser un texto"
+        if not isinstance(value, str) or not (key + value).isprintable():
+            yield f"{where}: el ajuste {key!r} debe ser un texto sin caracteres de control"
     if version["status"] == "retired":
         yield from check_shape(version.get("retired"), {"date": "date", "reason": str}, f"{where}.retired")
     if version["review"] != f"reviews/{name}-{commit[:7]}.md":
         yield f"{where}: review debe ser reviews/{name}-{commit[:7]}.md"
         return
-    yield from check_review(version["review"], name, version)
+    yield from check_review(version["review"], name, read, version)
 
 
-def check_review(file, name, version=None):
+def stored_review(file):
+    return read_text(in_state(file))
+
+
+def check_review(file, name, read, version=None):
     """El análisis respalda exactamente esa versión, y sus hallazgos graves están aceptados."""
     if not re.fullmatch(rf"reviews/{re.escape(name)}-[0-9a-f]{{7}}\.md", file):
         yield f"{name}: {file} no es una ruta de análisis válida"
         return
-    try:
-        text = in_state(file).read_text(encoding="utf-8")
-    except FileNotFoundError:
+    text = read(file)
+    if text is None:
         yield f"{file}: no existe"
         return
     declared = re.findall(r"^- \*\*(Skill|Commit|Huella)\*\*: *(\S+) *$", text, re.M)
@@ -529,7 +554,8 @@ def settings_gaps(skill, version, settings):
             yield "skillOverrides", skill["name"], COMMAND_ONLY
 
 
-def check_catalog(catalog):
+def check_catalog(catalog, read=stored_review):
+    """Todo incumplimiento. `read` entrega el texto de un análisis, o None si no existe."""
     yield from check_shape(catalog, CATALOG, "catalog.json")
     skills = catalog.get("skills")
     if not isinstance(skills, list):
@@ -544,7 +570,7 @@ def check_catalog(catalog):
         yield from problems
         if problems:
             continue
-        yield from check_skill(skill, names)
+        yield from check_skill(skill, names, read)
 
 
 # --- Proyecto -----------------------------------------------------------------
@@ -647,62 +673,74 @@ def ignore_text(text, names):
     return before + "".join(f"{line}\n" for line in block) + after or None
 
 
-def apply_changes(changes, selection):
-    """Cambia skills instaladas, su manifiesto, la exclusión de git y la selección.
+class Changes:
+    """Cambios en el disco que se deshacen, del último al primero, si algo falla."""
 
-    `changes` es {skill: archivos}, o None para quitarla. Si algo falla, todo vuelve a como estaba.
-    """
-    ignore, chosen = in_claude("skills", ".gitignore"), in_state("selection.json")
-    undo = []
+    def __init__(self):
+        self.undo = []
 
-    def change_text(path, text):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, *_):
+        # Si deshacer también falla, la copia anterior queda en previous para la próxima ejecución.
+        for action in reversed(self.undo) if kind else ():
+            action()
+
+    def text(self, path, text):
         before = read_text(path)
         if text != before:
-            undo.append(lambda: write_text(path, before))
+            self.undo.append(lambda: write_text(path, before))
             write_text(path, text)
 
-    def move(source, target):
+    def move(self, source, target):
         def back():
             if os.path.lexists(target) and not os.path.lexists(source):
                 os.replace(target, source)
-        undo.append(back)
+        self.undo.append(back)
         os.replace(source, target)
+
+
+def apply_changes(skills, selection):
+    """Cambia skills instaladas, su manifiesto, la exclusión de git y la selección.
+
+    `skills` es {nombre: archivos}, o None para quitarla. Si algo falla, todo vuelve a como estaba.
+    """
+    ignore, chosen = in_claude("skills", ".gitignore"), in_state("selection.json")
 
     def ignored():
         """Lo elegido y lo instalado: así nada queda visible para git en ningún momento."""
-        return {*selection, *(path.stem for path in in_state("installed").glob("*.manifest"))}
+        names = {*selection, *(path.stem for path in in_state("installed").glob("*.manifest"))}
+        return {name for name in names if NAME.fullmatch(name)}
 
     with workspace() as folder:
-        for name, files in changes.items():
+        new, old, previous = folder / "new", folder / "old", in_state(".work", "previous")
+        for path in (new, old, previous, in_claude("skills")):
+            path.mkdir(exist_ok=True)
+        for name, files in skills.items():
             if files is not None:
-                (folder / name).mkdir()
-                write_files(files, folder / name)
-                if scan(folder / name) != digests(files):
+                (new / name).mkdir()
+                write_files(files, new / name)
+                if scan(new / name) != digests(files):
                     raise Stop("Lo escrito en el disco no coincide con lo descargado.")
-        previous = in_state(".work", "previous")
-        previous.mkdir(exist_ok=True)
-        in_claude("skills").mkdir(exist_ok=True)
-        try:
-            change_text(ignore, ignore_text(read_text(ignore), ignored() | set(changes)))
-            for name, files in changes.items():
+        with Changes() as change:
+            change.text(ignore, ignore_text(read_text(ignore), ignored() | set(skills)))
+            for name, files in skills.items():
                 if files is not None:
-                    change_text(record_of(name), manifest(digests(files)))
+                    change.text(record_of(name), manifest(digests(files)))
                 if os.path.lexists(folder_of(name)):
-                    move(folder_of(name), previous / name)
+                    change.move(folder_of(name), previous / name)
                 if files is not None:
-                    move(folder / name, folder_of(name))
-                else:
-                    change_text(record_of(name), None)
+                    change.move(new / name, folder_of(name))
             content = {"schema": SCHEMA, "skills": dict(sorted(selection.items()))}
-            change_text(chosen, json.dumps(content, indent=2) + "\n" if selection else None)
-            change_text(ignore, ignore_text(read_text(ignore), ignored()))
-        except BaseException:
-            # Si reponer también falla, la copia anterior queda en previous para la próxima ejecución.
-            for action in reversed(undo):
-                action()
-            raise
-        for name in changes:
-            shutil.rmtree(previous / name, ignore_errors=True)
+            change.text(chosen, json.dumps(content, indent=2) + "\n" if selection else None)
+            # Lo que sale de previous ya no se repone: se borra con la carpeta temporal.
+            for name, files in skills.items():
+                if os.path.lexists(previous / name):
+                    change.move(previous / name, old / name)
+                if files is None:
+                    change.text(record_of(name), None)
+            change.text(ignore, ignore_text(read_text(ignore), ignored()))
         with contextlib.suppress(OSError):
             previous.rmdir()
 
@@ -776,6 +814,16 @@ def weight(version):
     return f"{version['size_kb']:,} KB".replace(",", ".")
 
 
+def sentence(text):
+    return text.rstrip(".") + "."
+
+
+def status(version):
+    if version["status"] == "retired":
+        return f"retirada el {show_date(version['retired']['date'])}. {sentence(version['retired']['reason'])}"
+    return {"current": "vigente", "previous": "anterior"}[version["status"]]
+
+
 def usage(skill):
     return f"solo con /{skill['name']}" if skill["activation"] == "command" else f"con /{skill['name']} o sola"
 
@@ -787,30 +835,53 @@ def requirement(entry):
     return f"{entry['name']}: " + ("encontrado, sin revisar su versión" if found else "no se encontró en esta máquina")
 
 
-def card(skill, version):
-    """Lo que la persona debe saber antes de instalar."""
+def about_version(version):
+    """Lo que la persona debe saber de una versión antes de instalarla: {título: valor o lista}."""
     license = version["license"]
-    yield f"Peso: {weight(version)} en {version['files']} archivos"
-    yield f"Licencia: {license['id']}, en {license['file']}" + (
-        ", que se agrega desde la raíz del repositorio" if license["added"] else "")
-    yield f"Se usa: {usage(skill)}"
-    for title, entries in (
-        ("Requisitos", [requirement(entry) for entry in version["requires"]]),
-        ("Servicios externos", version["services"]),
-        ("Puede enviar datos. Queda apagado salvo en el caso que se indica",
-         [f"{entry['what']}. Destino: {entry['to']}. Caso: {entry['enable']}" for entry in version["sends"]]),
-        ("Descarga al usarse, sin que se haya analizado por dentro",
-         [f"{entry['name']} {entry['version']}, desde {entry['from']}" for entry in version["downloads"]]),
-        ("Avisos", skill["notes"]),
-        ("Riesgos graves que la base aceptó",
-         [f"{risk['finding']}: {risk['reason']}" for risk in version["accepted_risks"]]),
-        ("Se apoya en", skill["related"]),
-        ("Cita y no está en el catálogo", skill["not_included"]),
-    ):
-        if entries:
+    return {
+        "Peso": f"{weight(version)} en {version['files']} archivos",
+        "Licencia": f"{license['id']}, en {license['file']}" + (
+            ", que se agrega desde la raíz del repositorio" if license["added"] else ""),
+        "Requisitos": [requirement(entry) for entry in version["requires"]],
+        "Servicios externos": version["services"],
+        "Puede enviar datos. Queda apagado salvo en el caso que se indica":
+            [f"{entry['what']}. Destino: {entry['to']}. Caso: {entry['enable']}" for entry in version["sends"]],
+        "Descarga al usarse, sin que se haya analizado por dentro":
+            [f"{entry['name']} {entry['version']}, desde {entry['from']}" for entry in version["downloads"]],
+        "Exige en settings.json": [f"{key}={value}" for key, value in version["settings"].items()],
+        "Riesgos graves que la base aceptó":
+            [f"{risk['finding']}: {risk['reason']}" for risk in version["accepted_risks"]],
+        "Análisis": f".claude/third-party-skills/{version['review']}",
+    }
+
+
+def about_skill(skill):
+    return {
+        "Repositorio": skill["repository"],
+        "Se usa": usage(skill),
+        "Avisos": skill["notes"],
+        "Se apoya en": skill["related"],
+        "Cita y no está en el catálogo": skill["not_included"],
+    }
+
+
+def card(skill, version):
+    for title, value in {**about_skill(skill), **about_version(version)}.items():
+        if isinstance(value, str):
+            yield f"{title}: {value}"
+        elif value:
             yield f"{title}:"
-            yield from (f"  - {entry}" for entry in entries)
-    yield f"Análisis: .claude/third-party-skills/{version['review']}"
+            yield from (f"  - {entry}" for entry in value)
+
+
+def differences(before, after):
+    """Una línea por cada dato que cambia entre dos descripciones."""
+    def flat(value):
+        return (value if isinstance(value, str) else "; ".join(value)) or "nada"
+
+    for title in after:
+        if before[title] != after[title]:
+            yield f"{title}: {flat(before[title])} → {flat(after[title])}"
 
 
 def list_skills(options):
@@ -842,17 +913,14 @@ def show(options):
     if not skill:
         raise Stop(f"{options.skill} no está en el catálogo. Los nombres se ven con list.", 1)
     print(f"{skill['name']}: {skill['purpose']}")
-    print(f"Repositorio: {skill['repository']}")
     if skill["status"] == "excluded":
         excluded = skill["excluded"]
+        print(f"Repositorio: {skill['repository']}")
         print(f"Estado: excluida el {show_date(excluded['date'])}. {excluded['reason']}")
         print(f"Análisis: .claude/third-party-skills/{excluded['review']}")
         return 0
-    states = {"current": "vigente", "previous": "anterior", "retired": "retirada"}
     for index, version in enumerate(skill["versions"]):
-        state = states[version["status"]]
-        if version["status"] == "retired":
-            state += f" el {show_date(version['retired']['date'])}. {version['retired']['reason']}"
+        state = status(version)
         if index:
             print(f"Otra versión: {version['label']}, {version['commit']}, {state}")
             continue
@@ -866,6 +934,10 @@ def show(options):
 
 
 # --- Instalación --------------------------------------------------------------
+
+NOTHING_CHOSEN = "Este proyecto no tiene skills elegidas. Míralas con list e instala con install <skill>."
+SHARE = "Versiona los cambios de .claude/third-party-skills/selection.json y .claude/skills/.gitignore."
+
 
 def worst(codes):
     """Con varias skills, el comando termina con el código más grave."""
@@ -883,14 +955,20 @@ def confirmed(options):
     return False
 
 
-def check_settings(skill, version, settings):
-    """El script no cambia la configuración: muestra lo que falta y se detiene."""
+def missing_settings(versions, settings):
+    """Lo que falta en settings.json para esas (skill, versión), listo para copiar. Vacío si nada falta."""
     gaps = {}
-    for section, key, value in settings_gaps(skill, version, settings):
-        gaps.setdefault(section, {})[key] = value
-    if gaps:
-        raise Stop("a .claude/settings.json le falta esto. Agrégalo y repite el comando:\n"
-                   + json.dumps(gaps, indent=2, ensure_ascii=False), 1)
+    for skill, version in versions:
+        for section, key, value in settings_gaps(skill, version, settings):
+            gaps.setdefault(section, {})[key] = value
+    return json.dumps(gaps, indent=2, ensure_ascii=False) if gaps else ""
+
+
+def check_settings(versions, settings):
+    """El script no cambia la configuración: muestra lo que falta y se detiene."""
+    missing = missing_settings(versions, settings)
+    if missing:
+        raise Stop(f"a .claude/settings.json le falta esto. Agrégalo y repite el comando:\n{missing}", 1)
 
 
 def download(skill, version):
@@ -912,11 +990,10 @@ def newer_notice(skill, version):
 def version_to_install(skill, commit):
     """La que fija la selección o, si es nueva en el proyecto, la vigente."""
     if skill["status"] == "excluded":
-        raise Stop(f"está excluida. {skill['excluded']['reason']}", 1)
+        raise Stop(f"está excluida. {sentence(skill['excluded']['reason'])}", 1)
     version = find_version(skill, commit) if commit else current_version(skill) or skill["versions"][0]
     if version["status"] == "retired":
-        raise Stop(f"{version['label']} se retiró el {show_date(version['retired']['date'])}. "
-                   f"{version['retired']['reason']}", 1)
+        raise Stop(f"{version['label']}, {status(version)}", 1)
     return version
 
 
@@ -928,7 +1005,7 @@ def install(options):
         if options.all:
             names = [skill["name"] for skill in catalog["skills"] if current_version(skill)]
         if not names:
-            print("Este proyecto no tiene skills elegidas. Míralas con list e instala con install <skill>.")
+            print(NOTHING_CHOSEN)
             return 0
 
         codes, plan = [], []
@@ -943,7 +1020,7 @@ def install(options):
                     raise Stop(f"ya existe .claude/skills/{name} y no la instaló este script. No se toca.", 1)
                 if state == MODIFIED:
                     raise Stop("tiene cambios locales. No se toca. Míralos con verify.", 1)
-                check_settings(skill, version, settings)
+                check_settings([(skill, version)], settings)
                 ready = state == INTACT and found["fingerprint"] == version["fingerprint"]
                 if ready and name in selection:
                     print(f"{name}: ya está instalada, {version['label']}.{newer_notice(skill, version)}")
@@ -976,7 +1053,7 @@ def install(options):
             if name in omitted or ready:
                 print(f"\n{name} {version['label']}: solo se agrega a la selección del proyecto.")
                 continue
-            print(f"\n{name} {version['label']}: {skill['purpose']}.{newer_notice(skill, version)}")
+            print(f"\n{name} {version['label']}: {sentence(skill['purpose'])}{newer_notice(skill, version)}")
             if found:
                 print(f"  Reemplaza a {found['label']}, que está intacta.")
             print("\n".join(f"  {line}" for line in card(skill, version)))
@@ -1001,8 +1078,367 @@ def install(options):
                 print(f"{name}: {error}")
                 codes.append(error.code if isinstance(error, Stop) else 2)
         if selection != before:
-            print("Versiona .claude/third-party-skills/selection.json y .claude/skills/.gitignore.")
+            print(SHARE)
         return worst(codes)
+
+
+# --- Verificación ---------------------------------------------------------------
+
+def altered_files(skill):
+    """Qué cambió en una skill instalada, según su manifiesto local si todavía es confiable."""
+    folder, record = folder_of(skill["name"]), read_text(record_of(skill["name"])) or ""
+    if folder.is_symlink() or not folder.is_dir():
+        yield "su carpeta se reemplazó por un enlace o un archivo"
+        return
+    known = {version["fingerprint"] for version in skill["versions"]}
+    if hashlib.sha256(record.encode()).hexdigest() not in known:
+        yield "su registro local no calza con el catálogo: no se puede decir qué archivos cambiaron"
+        return
+    before = {path: (mode, digest) for digest, mode, path in (line.split(" ", 2) for line in record.splitlines())}
+    after = scan(folder)
+    for path in sorted({*before, *after}):
+        if before.get(path) == after.get(path):
+            continue
+        change = ("sobra" if path not in before else "falta" if path not in after
+                  else "cambió" if before[path][1] != after[path][1] else "cambió su permiso")
+        yield f"{change}: {path if path.isprintable() else repr(path)}"
+
+
+def classify(skill, commit, plugins):
+    """(estado, detalles, código) de una skill elegida. Rige la primera condición que calce."""
+    name = skill["name"]
+    if skill["status"] == "excluded":
+        return "retirada", [sentence(skill["excluded"]["reason"]), f"Quítala con remove {name}."], 1
+    version, current = find_version(skill, commit), current_version(skill)
+    state, found = local_state(skill, commit)
+    for used in (version, found):
+        if used and used["status"] == "retired":
+            fix = f"Cámbiala con update {name} o quítala" if current else "Quítala"
+            return "retirada", [f"{used['label']}, {status(used)}", f"{fix} con remove {name}."], 1
+    if state == ABSENT:
+        reasons = list(duplicates(skill, plugins()))
+        if reasons:
+            return "omitida por duplicado", reasons, 0
+        return "faltante", ["Instálala con install." + (
+            " Plugins: no comprobado, no se pudieron consultar." if plugins() is None else "")], 1
+    if state == FOREIGN:
+        return "faltante", [f"Ya existe .claude/skills/{name} y no la instaló este script."], 1
+    newer = [f"Hay una más nueva, {current['label']}."] if current and current["commit"] != commit else []
+    if state == MODIFIED:
+        return "modificada", [*altered_files(skill), *newer], 1
+    if found["fingerprint"] != version["fingerprint"]:
+        return "desactualizada", [f"Está {found['label']} y el proyecto pide {version['label']}. "
+                                  "Cámbiala con install.", *newer], 1
+    if newer:
+        return "desactualizada", [f"Está {version['label']} y la vigente es {current['label']}. "
+                                  f"Cámbiala con update {name}."], 1
+    return f"conforme, {version['label']}", [], 0
+
+
+def verify(options):
+    catalog = load_catalog()
+    selection, skills, codes = load_selection(catalog), by_name(catalog), []
+    print(f"Catálogo del {show_date(catalog['updated'])}. La versión vigente es la de esa fecha.\n")
+
+    @functools.lru_cache(None)
+    def plugins():  # tarda más que todo lo demás: solo si falta alguna skill
+        return active_plugins()
+
+    for name, commit in selection.items():
+        state, details, code = classify(skills[name], commit, plugins)
+        print("\n    ".join([f"{name}: {state}", *details]))
+        codes.append(code)
+    for record in sorted(in_state("installed").glob("*.manifest")):
+        name = record.stem
+        if name not in selection and os.path.lexists(folder_of(name)):
+            print(f"{name}: instalada fuera de la selección\n    Súmala con install {name} o quítala con remove {name}.")
+            codes.append(1)
+    if not codes:
+        print(NOTHING_CHOSEN)
+
+    versions = [(skills[name], find_version(skills[name], commit)) for name, commit in selection.items()]
+    missing = missing_settings([(skill, version) for skill, version in versions
+                                if version and version["status"] != "retired"], load_settings())
+    if missing:
+        print(f"\nA .claude/settings.json le falta esto:\n{missing}")
+        codes.append(1)
+    return worst(codes)
+
+
+# --- Cambios de lo instalado ------------------------------------------------------
+
+def update(options):
+    with exclusive():
+        catalog = load_catalog()
+        selection, settings, skills = load_selection(catalog), load_settings(), by_name(catalog)
+        names = list(dict.fromkeys(options.skills or selection))
+        if not names:
+            print(NOTHING_CHOSEN)
+            return 0
+
+        def together(name):
+            """Las elegidas que comparten una variable: con otro valor, las demás dejarían de funcionar."""
+            def keys(member):
+                versions = (find_version(skills[member], selection[member]), current_version(skills[member]))
+                return {key for version in versions if version for key in version["settings"]}
+
+            group, pending = {name}, [name]
+            while pending:
+                shared = keys(pending.pop())
+                more = [other for other in selection if other not in group and current_version(skills[other])
+                        and shared & keys(other)]
+                group.update(more)
+                pending += more
+            return sorted(group)
+
+        def step(name, asked):
+            """(skill, versión nueva, estado, si se reemplaza su carpeta). None si no hay nada que cambiar."""
+            skill = skills[name]
+            try:
+                target = version_to_install(skill, None)
+            except Stop as stop:
+                raise Stop(f"{name}: {stop} Quítala con remove {name}.", 1)
+            state, found = local_state(skill, target["commit"])
+            if state == MODIFIED and not (options.discard_changes and name in names):
+                raise Stop(f"{name}: tiene cambios locales. Míralos con verify. Para perderlos, nómbrala en el "
+                           "comando y agrega --discard-changes."
+                           + (f" Se actualiza junto con {asked}, porque comparten una variable."
+                              if name != asked else ""), 1)
+            replace = state == MODIFIED or (state == INTACT and found["fingerprint"] != target["fingerprint"])
+            if not replace and selection[name] == target["commit"]:
+                return None
+            return skill, target, state, replace
+
+        codes, plan, seen = [], [], set()
+        for name in names:
+            if name in seen:
+                continue
+            try:
+                if name not in selection:
+                    raise Stop(f"{name}: no está en la selección del proyecto. Se suma con install {name}.", 1)
+                group = together(name)
+                seen.update(group)
+                steps = [item for item in (step(member, name) for member in group) if item]
+                if not steps:
+                    print(f"{name}: ya pide la versión vigente, {current_version(skills[name])['label']}.")
+                    continue
+                try:
+                    check_settings([(skill, target) for skill, target, *_ in steps], settings)
+                except Stop as stop:
+                    raise Stop(f"{', '.join(skill['name'] for skill, *_ in steps)}: {stop}", 1)
+                plan.append(steps)
+            except Stop as stop:
+                print(stop)
+                codes.append(stop.code)
+        if not plan:
+            return worst(codes)
+
+        for steps in plan:
+            if len(steps) > 1:
+                print(f"\nSe actualizan juntas, porque comparten una variable: "
+                      f"{', '.join(skill['name'] for skill, *_ in steps)}")
+            for skill, target, state, replace in steps:
+                name, chosen = skill["name"], find_version(skill, selection[skill["name"]])
+                before = local_state(skill, chosen["commit"])[1] if replace and state == INTACT else chosen
+                print(f"\n{name}: {before['label']} → {target['label']}")
+                if state == MODIFIED:
+                    print("  Se pierden sus cambios locales. Míralos con verify.")
+                elif state != INTACT:
+                    print("  No está instalada en esta máquina: solo cambia la selección.")
+                elif not replace:
+                    print("  Su contenido no cambia: solo se actualiza la selección.")
+                for line in differences(about_version(before), about_version(target)):
+                    print(f"  {line}")
+        if not confirmed(options):
+            return worst([*codes, 3])
+
+        print()
+        before = selection
+        for steps in plan:
+            label = ", ".join(f"{skill['name']} {target['label']}" for skill, target, *_ in steps)
+            try:
+                files = {skill["name"]: download(skill, target) for skill, target, _, replace in steps if replace}
+                updated = {**selection, **{skill["name"]: target["commit"] for skill, target, *_ in steps}}
+                apply_changes(files, updated)
+                selection = updated
+                print(f"Actualizado: {label}.")
+            except (Stop, OSError) as error:
+                print(f"{label}: {error}")
+                codes.append(error.code if isinstance(error, Stop) else 2)
+        if selection != before:
+            print(SHARE)
+        return worst(codes)
+
+
+def remove(options):
+    with exclusive():
+        # La selección se lee sin exigir que calce con el catálogo: quitar una skill también la repara.
+        skills, selection = by_name(load_catalog()), read_selection()
+        codes, plan = [], {}
+        for name in dict.fromkeys(options.skills):
+            valid = bool(NAME.fullmatch(name))  # el nombre es parte de una ruta que se borra
+            if name not in selection and not (valid and record_of(name).is_file()):
+                print(f"{name}: no está instalada ni en la selección del proyecto.")
+                codes.append(1)
+                continue
+            skill = skills.get(name) or {"name": name, "versions": []}
+            state = local_state(skill, selection.get(name))[0] if valid else ABSENT
+            if state == MODIFIED and not options.discard_changes:
+                print(f"{name}: su contenido no calza con el catálogo, puede tener cambios locales. "
+                      f"Para perderlos, usa remove {name} --discard-changes.")
+                codes.append(1)
+                continue
+            plan[name] = state
+        if not plan:
+            return worst(codes)
+
+        rest = {name: commit for name, commit in selection.items() if name not in plan}
+        for name, state in plan.items():
+            detail = {INTACT: f"se borra .claude/skills/{name}",
+                      MODIFIED: f"se borra .claude/skills/{name}, con sus cambios locales",
+                      FOREIGN: f"la carpeta .claude/skills/{name} no la instaló este script y no se toca",
+                      ABSENT: "no está instalada en esta máquina"}[state]
+            print(f"{name}: {detail}." + (" Sale de la selección del proyecto." if name in selection else ""))
+            for other in rest:
+                if name in skills.get(other, {}).get("related", ()):
+                    print(f"  Aviso: {other} se apoya en ella.")
+        if not confirmed(options):
+            return worst([*codes, 3])
+        apply_changes({name: None for name, state in plan.items() if NAME.fullmatch(name) and state != FOREIGN}, rest)
+        print(f"\nQuitada: {', '.join(plan)}." + (f"\n{SHARE}" if rest != selection else ""))
+        return worst(codes)
+
+
+# --- Catálogo de la base ----------------------------------------------------------
+
+def read_base(source):
+    """{archivo: contenido} del catálogo de otra copia de la base y sus análisis, y de dónde salió."""
+    inside = ".claude/third-party-skills"
+    if source and not REPOSITORY.fullmatch(source):
+        folder = Path(source).expanduser() / inside
+        if "://" in source or not (folder / "catalog.json").is_file():
+            raise Stop(f"{source} no es una copia de la base: debe ser una carpeta con {inside}/catalog.json, "
+                       "o una dirección https://github.com/<dueño>/<repo>.")
+        files = [folder / "catalog.json", *(folder / "reviews").glob("*.md")]
+        return {path.relative_to(folder).as_posix(): path.read_bytes() for path in files}, source
+    repository, ref = source, "HEAD"
+    if not source:
+        try:
+            base = load_json(in_state("catalog.json")).get("source")
+            problems = list(check_shape(base, CATALOG["source"], "catalog.json.source"))
+        except Stop as stop:
+            problems = [stop]
+        if problems:
+            raise Stop(f"No se sabe cuál es la base: {problems[0]}. Indícala con --from.", 1)
+        repository, ref = base["repository"], f"refs/heads/{base['ref']}"
+    with workspace() as folder:
+        store, commit = fetch_commit(repository, ref, folder)
+        files = fetch_files(store, commit, inside)
+    return {path: content for path, (_, content) in files.items()}, f"{repository}, commit {commit[:7]}"
+
+
+def catalog_differences(old, new, selection):
+    """Qué cambia para la persona al pasar de un catálogo a otro."""
+    before, after = by_name(old), by_name(new)
+
+    def chosen(name, commit=None):
+        return " Está en tu selección." if name in selection and commit in (None, selection[name]) else ""
+
+    def version_facts(version):
+        return {**about_version(version), "Nombre de la versión": version["label"], "Carpeta": version["path"] or "raíz",
+                "Huella": version["fingerprint"], "Aprobada": show_date(version["approved"])}
+
+    if old["source"] != new["source"]:
+        yield "Dirección de la base: " + " → ".join("{repository}, {ref}".format(**each["source"]) for each in (old, new))
+    for name, skill in after.items():
+        current = current_version(skill)
+        if name not in before:
+            yield f"{name}: skill nueva. {sentence(skill['purpose'])}"
+            if current:
+                yield f"  {current['label']}, {weight(current)}, licencia {current['license']['id']}"
+            continue
+        if before[name] == skill:
+            continue
+        lines = [f"{name}: {line}" for line in differences(
+            {**about_skill(before[name]), "Para qué sirve": before[name]["purpose"]},
+            {**about_skill(skill), "Para qué sirve": skill["purpose"]})]
+        if skill["status"] != before[name]["status"]:
+            lines.append(f"{name}: " + (f"excluida. {sentence(skill['excluded']['reason'])}{chosen(name)}"
+                                        if skill["status"] == "excluded" else "vuelve a estar disponible."))
+        for version in skill["versions"]:
+            label, known = f"{name} {version['label']}", find_version(before[name], version["commit"])
+            if not known:
+                lines.append(f"{label}: versión nueva, {sentence(status(version))}")
+                reference = current_version(before[name])
+                if version is current and reference:
+                    lines += [f"  {line}" for line in differences(about_version(reference), about_version(version))]
+                continue
+            if status(version) != status(known):
+                lines.append(f"{label}: {status(known)} → {sentence(status(version))}{chosen(name, version['commit'])}")
+            lines += [f"{label}: {line}" for line in differences(version_facts(known), version_facts(version))]
+        lines += [f"{name} {version['label']}: la base no tiene esta versión y se perderá su ficha."
+                  f"{chosen(name, version['commit'])}"
+                  for version in before[name]["versions"] if not find_version(skill, version["commit"])]
+        yield from lines or [f"{name}: cambian datos menores de su ficha."]
+    for name in before:
+        if name not in after:
+            yield f"{name}: la base no la tiene y se perderá su ficha.{chosen(name)}"
+
+
+def cited_reviews(catalog):
+    entries = [entry for skill in catalog["skills"] for entry in (skill.get("excluded"), *skill["versions"]) if entry]
+    return {entry["review"] for entry in entries}
+
+
+def refresh(options):
+    with exclusive():
+        reject_links(in_state("reviews"))
+        files, origin = read_base(options.source)
+        if "catalog.json" not in files:
+            raise Stop(f"{origin} no tiene .claude/third-party-skills/catalog.json.")
+        new = read_catalog(files["catalog.json"])
+
+        def received(file):
+            try:
+                return files[file].decode("utf-8") if file in files else None
+            except UnicodeDecodeError:
+                raise Stop(f"{file} de la base no está en UTF-8.", 1)
+
+        problems = list(check_catalog(new, received))
+        if problems:
+            raise Stop("El catálogo de la base no es válido. No se cambió nada:\n" + "\n".join(problems), 1)
+        try:
+            old = load_catalog()
+        except Stop as stop:
+            old = None
+            broken = stop
+        texts = {file: received(file) for file in (*sorted(cited_reviews(new)), "catalog.json")}
+        stored = {file: stored_review(file) for file in texts if file != "catalog.json"}
+        rewritten = [file for file, text in stored.items() if text not in (None, texts[file])]
+        if old == new and all(text == texts[file] for file, text in stored.items()):
+            print(f"El catálogo ya está al día. Fecha: {show_date(new['updated'])}. Base: {origin}")
+            return 0
+
+        print(f"Base: {origin}")
+        if old:
+            print(f"Catálogo del {show_date(old['updated'])} → {show_date(new['updated'])}")
+            if new["updated"] < old["updated"]:
+                print("Aviso: el de la base es más antiguo que el de este proyecto.")
+            print("\n".join(catalog_differences(old, new, read_selection())))
+        else:
+            print(f"El catálogo de este proyecto no se puede comparar y se reemplaza completo. {broken}")
+        if rewritten:
+            print(f"Análisis reescritos: {', '.join(rewritten)}")
+        if not confirmed(options):
+            return 3
+
+        with Changes() as change:
+            for file, text in texts.items():  # el catálogo va al final: nunca cita un análisis que falte
+                change.text(in_state(file), text)
+            for file in sorted(cited_reviews(old) - set(texts)) if old else ():
+                change.text(in_state(file), None)
+        print("\nCatálogo actualizado. La selección y las skills instaladas no cambiaron. Revísalas con verify.")
+        return 0
 
 
 # --- Comandos -----------------------------------------------------------------
@@ -1110,6 +1546,27 @@ def build_parser():
     command.add_argument("--yes", action="store_true", help="aplica sin preguntar")
     command.set_defaults(run=install)
 
+    command = commands.add_parser("verify", allow_abbrev=False, help="compara lo instalado con el catálogo")
+    command.set_defaults(run=verify)
+
+    command = commands.add_parser("update", allow_abbrev=False, help="lleva las elegidas a la versión vigente")
+    command.add_argument("skills", nargs="*", metavar="skill")
+    command.add_argument("--discard-changes", action="store_true", help="permite perder cambios locales")
+    command.add_argument("--yes", action="store_true", help="aplica sin preguntar")
+    command.set_defaults(run=update)
+
+    command = commands.add_parser("remove", allow_abbrev=False,
+                                  help="borra las instaladas y las saca de la selección")
+    command.add_argument("skills", nargs="+", metavar="skill")
+    command.add_argument("--discard-changes", action="store_true", help="permite perder cambios locales")
+    command.add_argument("--yes", action="store_true", help="aplica sin preguntar")
+    command.set_defaults(run=remove)
+
+    command = commands.add_parser("refresh", allow_abbrev=False, help="trae el catálogo vigente de la base")
+    command.add_argument("--from", dest="source", metavar="BASE", help="otra copia de la base: carpeta o dirección")
+    command.add_argument("--yes", action="store_true", help="aplica sin preguntar")
+    command.set_defaults(run=refresh)
+
     command = commands.add_parser("measure", allow_abbrev=False,
                                   help="calcula archivos, peso y huella para armar una ficha")
     command.add_argument("repository", metavar="repositorio",
@@ -1137,7 +1594,7 @@ def main(arguments=None):
         print(stop)
         return stop.code
     except KeyboardInterrupt:
-        print("Interrumpido. No quedó ningún cambio.")
+        print("Interrumpido. Lo que estaba a medias quedó como antes.")
     except OSError as error:
         print(f"No se pudo completar: {error}")
     return 2

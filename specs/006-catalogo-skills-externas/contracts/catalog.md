@@ -118,7 +118,9 @@ Una línea por archivo, terminada en salto de línea:
 - Ignora solo `.DS_Store`.
 - **Huella** = SHA-256 del manifiesto completo.
 
-El archivo local `installed/<skill>.manifest` guarda exactamente ese texto. El commit instalado se obtiene buscando su huella en el catálogo.
+El archivo local `installed/<skill>.manifest` guarda exactamente ese texto. Que exista indica que la carpeta la instaló el script.
+
+La versión instalada se obtiene midiendo la carpeta y buscando su huella en el catálogo. No se confía en el manifiesto local, porque se puede editar. **Dos versiones pueden tener la misma huella** si la skill no cambió entre ambas, como `hyperframes-registry` entre v0.10.75 y v0.10.76. En ese caso se toma la del commit de la selección y, si no es ninguna, la más nueva.
 
 ## 5. `.claude/skills/.gitignore`
 

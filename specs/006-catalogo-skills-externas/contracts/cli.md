@@ -63,7 +63,9 @@ Con varias skills, cada una se resuelve por separado y el código es el más gra
 6. Descarga en `.claude/third-party-skills/.work/`, comprueba la huella y recién entonces mueve la skill a su carpeta.
 7. Escribe la exclusión de git antes de mover, y la selección al final.
 
-Si ya existe una carpeta con ese nombre y el script no la instaló, no la toca y lo informa.
+Si ya existe una carpeta con ese nombre y el script no la instaló, no la toca y lo informa. Tampoco toca una que instaló y tiene cambios locales.
+
+Una skill omitida por duplicado igual se agrega a la selección cuando se pidió por su nombre: la omisión es de esta máquina.
 
 `install` sin nombres usa el commit de la selección aunque sea `previous`. No cambia la selección. Avisa si hay una versión más nueva.
 
@@ -94,6 +96,8 @@ Si ya existe una carpeta con ese nombre y el script no la instaló, no la toca y
 
 ## 7. Garantías de escritura
 
-- Una interrupción en cualquier punto deja la skill anterior o la nueva, nunca una mezcla.
-- Los restos de `.work/` se limpian en la siguiente ejecución.
+- Una interrupción en cualquier punto deja la skill anterior o la nueva, nunca una mezcla. Si el proceso muere sin poder reponerla, la anterior queda en `.work/previous/` y la siguiente escritura la devuelve a su lugar.
+- Los restos de `.work/` se limpian en la siguiente ejecución que pueda escribir.
+- Dos ejecuciones no escriben a la vez: la segunda termina con código 2.
+- Si un enlace lleva alguna de esas carpetas fuera del proyecto, no se escribe.
 - La selección, el catálogo y la exclusión se escriben en un archivo temporal y se reemplazan de una vez.

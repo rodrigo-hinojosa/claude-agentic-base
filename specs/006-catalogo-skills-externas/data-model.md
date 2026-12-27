@@ -96,11 +96,11 @@ Una modificada que además está desactualizada se informa como modificada, con 
 | Origen | Dónde se busca | Efecto si se instala igual |
 | --- | --- | --- |
 | Personal | `skills/<skill>/` de la configuración personal | Claude Code usa la personal. La del proyecto no tiene efecto |
-| Plugin activo | `claude plugin list --json` y la carpeta `skills/` de cada uno | Cargan ambas: `/<skill>` y `/<plugin>:<skill>` |
+| Plugin activo | `claude plugin list --json` y, en cada uno, `skills/`, su raíz y las carpetas que declara. Si es parte de un repositorio, solo las que nombra su entrada | Cargan ambas: `/<skill>` y `/<plugin>:<skill>` |
 | claude.ai | `skills/synced/*/<skill>/` de la configuración personal | `/<skill>` usa la del proyecto. La de claude.ai queda con su nombre completo, como `/anthropic-skills:<skill>` |
 | Proyecto | `.claude/skills/<skill>/` sin manifiesto del script | No se toca. La instalación se rechaza |
 
-Un plugin cuenta si está activo y su alcance es la persona, claude.ai o este mismo proyecto. Uno instalado para otro proyecto no cuenta.
+Un plugin cuenta si está activo y su alcance es la persona, la organización, claude.ai o este mismo proyecto. Uno instalado para otro proyecto no cuenta.
 
 ## Trazabilidad con los requisitos
 

@@ -7,11 +7,13 @@ en memoria: el script no tiene ninguna opción para descargar desde otro sitio.
 """
 import contextlib
 import copy
+import fcntl
 import hashlib
 import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -89,6 +91,18 @@ class Case(unittest.TestCase):
         self.patch("ROOT", self.project)
         self.patch("PROTOCOL", "file")
         self.patch("clone_url", lambda repository: self.origin.folder.as_uri())
+        self.config = self.temporary / "config"
+        self.plugins = self.temporary / "plugins.json"
+        self.plugins.write_text("[]")
+        program = self.temporary / "bin" / "claude"
+        program.parent.mkdir()
+        program.write_text(f'#!/bin/sh\n[ "$*" = "plugin list --json" ] && cat "{self.plugins}"\n')
+        program.chmod(0o755)
+        for patcher in (mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.config),
+                                                     "PATH": f"{program.parent}{os.pathsep}{os.environ['PATH']}"}),
+                        mock.patch("sys.stdin", io.StringIO())):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def patch(self, name, value):
         patcher = mock.patch.object(tps, name, value)
@@ -214,13 +228,13 @@ class Download(Case):
 
         def without_repository(folder, *args, **options):
             if args[0] == "fetch":
-                raise tps.Stop("Git respondi\u00f3: could not read Username: terminal prompts disabled")
+                raise tps.Stop("Git respondió: could not read Username: terminal prompts disabled")
             return real(folder, *args, **options)
 
         self.patch("git", without_repository)
         with self.assertRaises(tps.Stop) as caught:
             self.files("0" * 40)
-        self.assertIn("no existe o dej\u00f3 de ser p\u00fablico", str(caught.exception))
+        self.assertIn("no existe o dejó de ser público", str(caught.exception))
 
     def test_only_https(self):
         commit = self.origin.commit({"alpha/SKILL.md": SKILL})
@@ -254,11 +268,11 @@ class Measure(Case):
         busy = self.temporary / "busy"
         busy.mkdir()
         (busy / "propio").write_text("x")
-        self.expect(2, *self.args, "--output", busy, text="vac\u00eda")
+        self.expect(2, *self.args, "--output", busy, text="vacía")
         self.assertEqual([p.name for p in busy.iterdir()], ["propio"])
         targets = [self.project / ".claude/skills/alpha", self.project / "review",
                    self.temporary / ".Claude-otro/skills/alpha"]
-        if (self.temporary / "PROJECT").exists():  # macOS no distingue may\u00fasculas
+        if (self.temporary / "PROJECT").exists():  # macOS no distingue mayúsculas
             targets.append(self.temporary / "PROJECT/review")
         for target in targets:
             self.expect(2, *self.args, "--output", target, text="fuera del proyecto")
@@ -285,7 +299,7 @@ class Measure(Case):
         self.origin.commit({"alpha/SKILL.md": SKILL + "otra"})
         self.origin.git("tag", "-d", "v1")
         self.expect(0, *self.args, text="Origen: rama principal")
-        # Como en GitHub: el commit de un fork se puede pedir por la direcci\u00f3n del original.
+        # Como en GitHub: el commit de un fork se puede pedir por la dirección del original.
         self.origin.git("checkout", "-q", "-b", "fork")
         foreign = self.origin.commit({"alpha/SKILL.md": SKILL + "ajena"})
         self.origin.git("update-ref", "refs/pull/1/head", foreign)
@@ -322,7 +336,36 @@ class Scan(Case):
         self.assertNotIn(tps.scan(folder)["enlace"][0], ("644", "755"))
 
 
-class Validate(Case):
+class Catalogued(Case):
+    """Con catálogo, análisis y configuración de prueba."""
+
+    def skill(self, name, versions, **changes):
+        return {"name": name, "purpose": "Para probar", "repository": REPOSITORY, "status": "available",
+                "activation": "auto", "related": [], "not_included": [], "notes": [], "versions": versions,
+                **changes}
+
+    def version(self, name, commit, **changes):
+        return {"status": "current", "commit": commit, "label": "v1", "path": f"skills/{name}",
+                "license": {"id": "MIT", "file": "LICENSE", "added": True},
+                "requires": [{"name": "Node.js", "command": "node"}, {"name": "Un navegador"}],
+                "services": [], "sends": [], "downloads": [], "settings": {}, "files": 1, "size_kb": 1,
+                "fingerprint": sha(name + commit), "review": f"reviews/{name}-{commit[:7]}.md",
+                "approved": "2026-12-27", "accepted_risks": [], **changes}
+
+    def review(self, name, commit, findings=(("H1", "Media"),), fingerprint=None):
+        rows = "".join(f"| {key} | {severity} | `x` | Algo | Control |\n" for key, severity in findings)
+        (self.state / f"reviews/{name}-{commit[:7]}.md").write_text(
+            f"# Análisis de seguridad: {name}\n\n- **Skill**: {name}\n- **Commit**: {commit}\n"
+            f"- **Huella**: {fingerprint or sha(name + commit)}\n\n## Hallazgos\n\n"
+            "| Id | Gravedad | Dónde | Qué permite | Control o decisión |\n"
+            f"| --- | --- | --- | --- | --- |\n{rows}\n## Qué no se revisó\n\n| Otra | Grave |\n", encoding="utf-8")
+
+    def save(self, catalog=None, settings=None):
+        (self.state / "catalog.json").write_text(json.dumps(catalog or self.catalog), encoding="utf-8")
+        (self.project / ".claude/settings.json").write_text(json.dumps(settings or self.settings))
+
+
+class Validate(Catalogued):
     ALPHA, BETA, OLD = "a" * 40, "b" * 40, "c" * 40
 
     def setUp(self):
@@ -346,31 +389,6 @@ class Validate(Case):
         self.review("beta", self.BETA)
         self.review("gamma", "d" * 40)
 
-    def skill(self, name, versions, **changes):
-        return {"name": name, "purpose": "Para probar", "repository": REPOSITORY, "status": "available",
-                "activation": "auto", "related": [], "not_included": [], "notes": [], "versions": versions,
-                **changes}
-
-    def version(self, name, commit, **changes):
-        return {"status": "current", "commit": commit, "label": "v1", "path": f"skills/{name}",
-                "license": {"id": "MIT", "file": "LICENSE", "added": True},
-                "requires": [{"name": "Node.js", "command": "node"}, {"name": "Un navegador"}],
-                "services": [], "sends": [], "downloads": [], "settings": {}, "files": 1, "size_kb": 1,
-                "fingerprint": sha(name + commit), "review": f"reviews/{name}-{commit[:7]}.md",
-                "approved": "2026-12-27", "accepted_risks": [], **changes}
-
-    def review(self, name, commit, findings=(("H1", "Media"),), fingerprint=None):
-        rows = "".join(f"| {key} | {severity} | `x` | Algo | Control |\n" for key, severity in findings)
-        (self.state / f"reviews/{name}-{commit[:7]}.md").write_text(
-            f"# An\u00e1lisis de seguridad: {name}\n\n- **Skill**: {name}\n- **Commit**: {commit}\n"
-            f"- **Huella**: {fingerprint or sha(name + commit)}\n\n## Hallazgos\n\n"
-            "| Id | Gravedad | D\u00f3nde | Qu\u00e9 permite | Control o decisi\u00f3n |\n"
-            f"| --- | --- | --- | --- | --- |\n{rows}\n## Qu\u00e9 no se revis\u00f3\n\n| Otra | Grave |\n", encoding="utf-8")
-
-    def save(self, catalog=None, settings=None):
-        (self.state / "catalog.json").write_text(json.dumps(catalog or self.catalog), encoding="utf-8")
-        (self.project / ".claude/settings.json").write_text(json.dumps(settings or self.settings))
-
     def test_valid(self):
         self.save()
         self.expect(0, "validate", text="Conforme")
@@ -383,21 +401,21 @@ class Validate(Case):
             ("1 esquema mayor", lambda c: c.update(schema=2), "actualiza la base"),
             ("1 esquema ausente", lambda c: c.pop("schema"), "schema"),
             ("2 nombre repetido", lambda c: beta(c).update(name="alpha"), "repetido"),
-            ("2 nombre inv\u00e1lido", lambda c: alpha(c).update(name="Alpha_1"), "Alpha_1.name"),
+            ("2 nombre inválido", lambda c: alpha(c).update(name="Alpha_1"), "Alpha_1.name"),
             ("2 nombre distinto de la carpeta", lambda c: first(c).update(path="skills/otra"), "carpeta"),
             ("3 directorio", lambda c: alpha(c).update(repository="https://skills.sh/a/b"), "repository"),
-            ("3 con salto de l\u00ednea", lambda c: alpha(c).update(repository=REPOSITORY + "\n"), "repository"),
+            ("3 con salto de línea", lambda c: alpha(c).update(repository=REPOSITORY + "\n"), "repository"),
             ("4 commit corto", lambda c: first(c).update(commit="aaaaaaa"), "commit"),
             ("4 huella", lambda c: first(c).update(fingerprint="z" * 64), "fingerprint"),
             ("5 dos vigentes", lambda c: alpha(c)["versions"][1].update(status="current"), "vigente"),
             ("5 vigente al final", lambda c: alpha(c)["versions"].reverse(), "primera"),
             ("5 commit repetido", lambda c: alpha(c)["versions"].append(copy.deepcopy(first(c))), "repetido"),
-            ("6 an\u00e1lisis ausente", lambda c: (self.state / first(c)["review"]).unlink(), "no existe"),
-            ("6 an\u00e1lisis de otra versi\u00f3n",
+            ("6 análisis ausente", lambda c: (self.state / first(c)["review"]).unlink(), "no existe"),
+            ("6 análisis de otra versión",
              lambda c: first(c).update(review=alpha(c)["versions"][1]["review"]), "review"),
             ("6 otra huella", lambda c: self.review("alpha", self.ALPHA, fingerprint="0" * 64), "Huella"),
             ("7 sin aprobar", lambda c: first(c).pop("approved"), "approved"),
-            ("7 fecha inv\u00e1lida", lambda c: first(c).update(approved="s\u00ed"), "approved"),
+            ("7 fecha inválida", lambda c: first(c).update(approved="sí"), "approved"),
             ("7 grave sin aceptar",
              lambda c: self.review("alpha", self.ALPHA, [("H1", "Baja"), ("H2", "**Grave**")]), "H2"),
             ("7 aceptado sin motivo", lambda c: (
@@ -408,13 +426,15 @@ class Validate(Case):
             ("8 relacionada ajena", lambda c: beta(c).update(related=["delta"]), "delta"),
             ("9 latest", lambda c: beta(c)["versions"][0]["downloads"][0].update(version="latest"), "latest"),
             ("9 rango", lambda c: beta(c)["versions"][0]["downloads"][0].update(version="^1.2.0"), "1.2.0"),
-            ("9 comod\u00edn", lambda c: beta(c)["versions"][0]["downloads"][0].update(version="1.2.x"), "1.2.x"),
+            ("9 comodín", lambda c: beta(c)["versions"][0]["downloads"][0].update(version="1.2.x"), "1.2.x"),
             ("9 rango de npm", lambda c: beta(c)["versions"][0]["downloads"][0].update(version="1.2"), "npm"),
             ("excluida con versiones", lambda c: alpha(c).update(
                 status="excluded", excluded=c["skills"][2]["excluded"]), "excluida"),
             ("excluida sin motivo", lambda c: c["skills"][2].pop("excluded"), "excluded"),
             ("retirada sin motivo", lambda c: alpha(c)["versions"][1].update(status="retired"), "retired"),
-            ("activaci\u00f3n desconocida", lambda c: alpha(c).update(activation="manual"), "activation"),
+            ("texto con caracteres de control", lambda c: alpha(c).update(purpose="uno\x1b[2Kdos"), "purpose"),
+            ("rama con forma de opción", lambda c: c["source"].update(ref="--upload-pack=x"), "ref"),
+            ("activación desconocida", lambda c: alpha(c).update(activation="manual"), "activation"),
         ]
         for name, change, text in cases:
             with self.subTest(name):
@@ -428,8 +448,8 @@ class Validate(Case):
         for name, settings, text in (
             ("variable distinta", {**self.settings, "env": {"BETA_VERSION": "1.1.0"}}, "BETA_VERSION"),
             ("variable ausente", {**self.settings, "env": {}}, "BETA_VERSION"),
-            ("l\u00edmite ausente", {**self.settings, "skillOverrides": {}}, "alpha"),
-            ("l\u00edmite distinto", {**self.settings, "skillOverrides": {"alpha": "on"}}, "alpha"),
+            ("límite ausente", {**self.settings, "skillOverrides": {}}, "alpha"),
+            ("límite distinto", {**self.settings, "skillOverrides": {"alpha": "on"}}, "alpha"),
         ):
             with self.subTest(name):
                 self.save(settings=settings)
@@ -446,7 +466,7 @@ class Validate(Case):
 
     def test_unreadable_catalog(self):
         self.expect(1, "validate", text="no existe")
-        for name, text in (("inv\u00e1lido", "{"), ("lista", "[]"), ("clave repetida", '{"schema": 1, "schema": 1}')):
+        for name, text in (("inválido", "{"), ("lista", "[]"), ("clave repetida", '{"schema": 1, "schema": 1}')):
             with self.subTest(name):
                 (self.state / "catalog.json").write_text(text)
                 self.expect(1, "validate", text="catalog.json")
@@ -469,6 +489,510 @@ class Validate(Case):
                     parent[path[-1]] = value
                     self.save(catalog)
                     self.expect(1, "validate")
+
+
+class Project(Catalogued):
+    """Proyecto con un catálogo que apunta a skills reales del origen de prueba."""
+
+    shared, measured = None, {}  # el origen no cambia: se arma una vez para todas
+
+    @classmethod
+    def share_origin(cls):
+        folder = tempfile.TemporaryDirectory()
+        unittest.addModuleCleanup(folder.cleanup)
+        origin = Origin(Path(folder.name).resolve() / "origin")
+        old = origin.commit({
+            "skills/alpha/SKILL.md": SKILL, "skills/alpha/LICENSE": "MIT", "skills/alpha/bin/run": ("uno\n", 0o755),
+            "skills/beta/SKILL.md": SKILL.replace("alpha", "beta"), "LICENSE": "Apache"})
+        cls.shared = origin, old, origin.commit({"skills/alpha/SKILL.md": SKILL + "Dos.\n"})
+
+    def setUp(self):
+        super().setUp()
+        if not Project.shared:
+            Project.share_origin()
+        self.origin, self.old, self.new = Project.shared
+        self.settings = {"env": {"BETA_VERSION": "1.2.0"}, "skillOverrides": {"alpha": "user-invocable-only"}}
+        retired = {"status": "retired", "retired": {"date": "2026-12-27", "reason": "Filtraba datos"}}
+        self.catalog = {
+            "schema": 1, "updated": "2026-12-27",
+            "source": {"repository": "https://github.com/acme/base", "ref": "main"},
+            "skills": [
+                self.skill("alpha", [self.real("alpha", self.new, label="v2"),
+                                     self.real("alpha", self.old, label="v1", status="previous")],
+                           activation="command"),
+                self.skill("beta", [self.real(
+                    "beta", self.new, license={"id": "Apache-2.0", "file": "LICENSE", "added": True},
+                    requires=[{"name": "Git", "command": "git"}, {"name": "Programa ausente", "command": "no-existe-x"},
+                              {"name": "Un navegador"}],
+                    services=["Servicio Uno"], sends=[{"what": "Datos de uso", "to": "Fabricante", "enable": "BETA=0"}],
+                    downloads=[{"name": "beta-cli", "from": "npm", "version": "1.2.0"}],
+                    settings={"BETA_VERSION": "1.2.0"})], related=["alpha"], notes=["Aviso de beta"]),
+                self.skill("gamma", [], status="excluded", excluded={
+                    "reason": "Lee secretos", "date": "2026-12-27", "review": "reviews/gamma-ddddddd.md"}),
+                self.skill("delta", [self.version("delta", "e" * 40, **retired)]),
+            ],
+        }
+        self.review("gamma", "d" * 40)
+        self.review("delta", "e" * 40)
+        self.save()
+
+    def remember_downloads(self):
+        """Para repetir un comando muchas veces: solo la primera descarga usa Git."""
+        real, known = tps.fetch_skill, {}
+
+        def fetch(*args):
+            if args not in known:
+                known[args] = real(*args)
+            return known[args]
+
+        self.patch("fetch_skill", fetch)
+
+    def real(self, name, commit, **changes):
+        """Versión cuya huella se calcula con el contenido del origen."""
+        source = (REPOSITORY, commit, f"skills/{name}",
+                  "LICENSE" if changes.get("license", {}).get("added") else None)
+        if source not in self.measured:
+            self.measured[source] = tps.fetch_skill(*source)
+        files = self.measured[source]
+        found = tps.fingerprint(tps.digests(files))
+        self.review(name, commit, fingerprint=found)
+        return self.version(name, commit, **{
+            "license": {"id": "MIT", "file": "LICENSE", "added": False}, "requires": [], "files": len(files),
+            "fingerprint": found, **changes})
+
+    def installed(self, name):
+        return self.project / ".claude/skills" / name
+
+    def fingerprint(self, name):
+        return tps.fingerprint(tps.scan(self.installed(name)))
+
+    def selection(self, content=None):
+        path = self.state / "selection.json"
+        if content is not None:
+            path.write_text(json.dumps({"schema": 1, "skills": content}))
+        return json.loads(path.read_text())["skills"] if path.exists() else None
+
+    def snapshot(self, folder=None):
+        """Todo lo que hay en una carpeta, salvo el espacio de trabajo."""
+        folder = folder or self.project
+        return {path.relative_to(folder).as_posix(): (path.lstat().st_mode, os.readlink(path) if path.is_symlink()
+                                                      else path.read_bytes())
+                for path in sorted(folder.rglob("*")) if ".work" not in path.parts and (path.is_symlink() or path.is_file())}
+
+    def unchanged(self, code, *args, text=()):
+        before = self.snapshot()
+        output = self.expect(code, *args, text=text)
+        self.assertEqual(self.snapshot(), before)
+        return output
+
+
+class Show(Project):
+    def test_list(self):
+        output = self.expect(0, "list", text=("27-12-2026", "alpha", "v2", "beta", "Para probar", "Lee secretos",
+                                              "Filtraba datos", "/alpha"))
+        self.assertNotIn("instalada", output)
+        self.selection({"alpha": self.new, "beta": self.new})
+        self.expect(0, "install", "alpha", "--yes")
+        lines = self.expect(0, "list").splitlines()
+        self.assertTrue(any("alpha" in line and "instalada" in line for line in lines))
+        self.assertTrue(any("beta" in line and "falta instalarla" in line for line in lines))
+
+    def test_show(self):
+        version = self.catalog["skills"][1]["versions"][0]
+        self.unchanged(0, "show", "beta", text=(
+            "Para probar", REPOSITORY, "skills/beta", self.new, version["fingerprint"], version["review"], "Apache-2.0",
+            "1 KB", "Servicio Uno", "Datos de uso", "Fabricante", "BETA=0", "beta-cli 1.2.0", "Aviso de beta", "alpha",
+            "Programa ausente: no se encontró", "Un navegador: no comprobado"))
+        self.expect(0, "show", "alpha", text=("v2", "v1", "solo con /alpha"))
+        self.expect(0, "show", "gamma", text=("excluida", "Lee secretos", "reviews/gamma-ddddddd.md"))
+        self.expect(0, "show", "delta", text=("retirada", "Filtraba datos"))
+        self.expect(1, "show", "omega", text="omega")
+
+    def test_invalid_catalog_stops_every_command(self):
+        self.catalog["skills"][0]["versions"][0].pop("approved")
+        self.save()
+        for args in (("list",), ("show", "alpha"), ("install", "alpha", "--yes")):
+            with self.subTest(args):
+                self.unchanged(1, *args, text="validate")
+
+
+class Install(Project):
+    def test_plan_changes_nothing(self):
+        output = self.unchanged(3, "install", "beta", text=(
+            "beta", "1 KB", "Apache-2.0", "Programa ausente: no se encontró", "Servicio Uno", "Datos de uso",
+            "BETA=0", "beta-cli 1.2.0", "Aviso de beta", "install alpha", "--yes", str(self.config)))
+        self.assertNotIn("Git: no se encontró", output)
+
+    def test_installs_identical_content(self):
+        self.expect(0, "install", "beta", "alpha", "--yes")
+        for name in ("alpha", "beta"):
+            version = next(s for s in self.catalog["skills"] if s["name"] == name)["versions"][0]
+            self.assertEqual(self.fingerprint(name), version["fingerprint"])
+            manifest = (self.state / f"installed/{name}.manifest").read_text()
+            self.assertEqual(sha(manifest), version["fingerprint"])
+        self.assertTrue(os.access(self.installed("alpha") / "bin/run", os.X_OK))
+        self.assertEqual((self.installed("beta") / "LICENSE").read_text(), "Apache")
+        self.assertEqual(list(self.selection()), ["alpha", "beta"])
+        self.assertEqual(self.selection()["alpha"], self.new)
+
+    def test_only_the_selection_reaches_git(self):
+        project = Origin(self.temporary / "clean")  # solo por su repositorio vacío
+        shutil.move(str(project.folder / ".git"), str(self.project / ".git"))
+        project.folder = self.project
+        shutil.copy(SCRIPT.parents[1] / "third-party-skills/.gitignore", self.state)
+        project.commit()
+        self.expect(0, "install", "alpha", "beta", "--yes")
+        project.git("add", "-A")
+        self.assertEqual(project.git("diff", "--cached", "--name-only").splitlines(),
+                         [".claude/skills/.gitignore", ".claude/third-party-skills/selection.json"])
+
+    def test_confirmation_in_a_terminal(self):
+        terminal = io.StringIO()
+        terminal.isatty = lambda: True
+        with mock.patch("sys.stdin", terminal):
+            for answer in ("", "n", EOFError):
+                with mock.patch("builtins.input", side_effect=[answer]):
+                    self.unchanged(3, "install", "alpha")
+            with mock.patch("builtins.input", side_effect=["s"]):
+                self.expect(0, "install", "alpha")
+        self.assertTrue(self.installed("alpha").is_dir())
+
+    def test_selection_is_reproduced(self):
+        self.selection({"alpha": self.old, "beta": self.new})
+        before = self.selection()
+        self.expect(0, "install", "--yes", text=("v1", "v2"))
+        self.assertEqual(self.fingerprint("alpha"), self.catalog["skills"][0]["versions"][1]["fingerprint"])
+        self.assertEqual(self.selection(), before)
+        # Pedirla por su nombre tampoco la cambia de versión: eso es update.
+        self.unchanged(0, "install", "alpha", "--yes", text=("ya está instalada", "update"))
+
+    def test_follows_the_selection_of_the_team(self):
+        self.selection({"alpha": self.old})
+        self.expect(0, "install", "--yes")
+        self.selection({"alpha": self.new})
+        self.expect(0, "install", "--yes")
+        self.assertEqual(self.fingerprint("alpha"), self.catalog["skills"][0]["versions"][0]["fingerprint"])
+
+    def test_nothing_to_do(self):
+        self.unchanged(0, "install", text="list")
+        self.expect(0, "install", "alpha", "--yes")
+        self.patch("fetch_skill", mock.Mock(side_effect=AssertionError("no debe descargar")))
+        self.unchanged(0, "install", text="ya está instalada")
+
+    def test_all(self):
+        self.expect(0, "install", "--all", "--yes")
+        self.assertEqual(list(self.selection()), ["alpha", "beta"])
+        self.expect(2, "install", "alpha", "--all")
+
+    def test_rejections_do_not_stop_the_rest(self):
+        output = self.expect(1, "install", "omega", "gamma", "delta", "../alpha", "beta", "--yes",
+                             text=("omega", "Lee secretos", "Filtraba datos"))
+        self.assertIn("../alpha", output)
+        self.assertEqual(self.selection(), {"beta": self.new})
+        self.selection({"delta": "e" * 40})
+        self.unchanged(1, "install", "--yes", text="Filtraba datos")
+
+    def test_missing_settings_are_shown(self):
+        self.save(settings={"env": {"BETA_VERSION": "1.1.0"}})
+        output = self.unchanged(1, "install", "alpha", "beta", "--yes")
+        for fragment in ('"BETA_VERSION": "1.2.0"', '"alpha": "user-invocable-only"'):
+            self.assertIn(fragment, output)
+        (self.project / ".claude/settings.json").unlink()
+        self.unchanged(1, "install", "beta", "--yes", text='"BETA_VERSION": "1.2.0"')
+
+    def test_own_skill_is_never_touched(self):
+        own = self.installed("alpha")
+        for kind, create, remove in (
+            ("carpeta", lambda: (own.mkdir(parents=True), (own / "SKILL.md").write_text("propia")),
+             lambda: shutil.rmtree(own)),
+            ("archivo", lambda: own.write_text("propio"), own.unlink),
+            ("enlace", lambda: own.symlink_to(self.temporary / "no-existe"), own.unlink),
+        ):
+            with self.subTest(kind):
+                create()
+                self.unchanged(1, "install", "alpha", "--yes", text="alpha")
+                self.unchanged(1, "install", "alpha", "--yes", "--include-duplicates")
+                remove()
+
+    def test_modified_skill_is_never_touched(self):
+        self.selection({"alpha": self.old})
+        self.expect(0, "install", "--yes")
+        (self.installed("alpha") / "SKILL.md").write_text("mi cambio")
+        self.selection({"alpha": self.new})
+        self.unchanged(1, "install", "--yes", text="cambios locales")
+
+    def test_failures_leave_everything_as_it_was(self):
+        self.expect(0, "install", "beta", "--yes")
+        good = copy.deepcopy(self.catalog)
+        alpha = self.catalog["skills"][0]["versions"]
+        alpha[0]["fingerprint"] = "0" * 64
+        self.review("alpha", self.new, fingerprint="0" * 64)
+        self.save()
+        self.unchanged(2, "install", "alpha", "--yes", text="huella")
+        self.catalog = good
+        alpha = self.catalog["skills"][0]["versions"]
+        self.review("alpha", "f" * 40, fingerprint=alpha[0]["fingerprint"])
+        alpha[0].update(commit="f" * 40, review="reviews/alpha-fffffff.md")
+        self.save()
+        self.unchanged(2, "install", "alpha", "--yes", text="fffffff")
+        alpha[0].update(commit=self.new, review=f"reviews/alpha-{self.new[:7]}.md")
+        self.review("alpha", self.new, fingerprint=alpha[0]["fingerprint"])
+        self.save()
+        folder = self.project / ".claude/skills"
+        folder.chmod(0o555)
+        try:
+            self.unchanged(2, "install", "alpha", "--yes")
+        finally:
+            folder.chmod(0o755)
+        self.expect(0, "install", "alpha", "--yes")
+
+    def test_a_failure_does_not_stop_the_rest(self):
+        real = tps.fetch_skill
+
+        def broken(repository, commit, path="", license_file=None):
+            if path == "skills/alpha":
+                raise tps.Stop("sin red")
+            return real(repository, commit, path, license_file)
+
+        self.patch("fetch_skill", broken)
+        self.assertNotIn("Versiona", self.unchanged(2, "install", "alpha", "--yes", text="sin red"))
+        self.expect(2, "install", "alpha", "beta", "--yes", text=("sin red", "Versiona"))
+        self.assertEqual(self.selection(), {"beta": self.new})
+
+    def interrupt(self, *args, prepare=lambda: None):
+        """Corta el comando antes y después de cada escritura. Debe quedar lo anterior completo."""
+        real, points = os.replace, 0
+        for late in (False, True):
+            for point in range(1, 50):
+                calls = []
+
+                def cut(source, target):
+                    calls.append(target)
+                    if len(calls) == point and not late:
+                        raise KeyboardInterrupt
+                    real(source, target)
+                    if len(calls) == point:
+                        raise KeyboardInterrupt
+
+                prepare()
+                before = self.snapshot()
+                with mock.patch.object(os, "replace", cut):
+                    code, output = self.run_script(*args)
+                if len(calls) < point:
+                    self.assertEqual(code, 0, output)
+                    break
+                with self.subTest(late=late, point=point):
+                    self.assertEqual(code, 2, output)
+                    self.assertEqual(self.snapshot(), before)
+                    points += 1
+        return points
+
+    def reset(self, selection):
+        for path in (self.project / ".claude/skills", self.state / "installed", self.state / ".work"):
+            shutil.rmtree(path, ignore_errors=True)
+        self.selection(selection)
+
+    def test_interruptions(self):
+        self.remember_downloads()
+        self.assertGreaterEqual(self.interrupt("install", "alpha", "--yes", prepare=lambda: self.reset({})), 8)
+
+        def outdated():
+            self.reset({"alpha": self.old})
+            self.expect(0, "install", "--yes")
+            self.selection({"alpha": self.new})
+
+        self.assertGreaterEqual(self.interrupt("install", "--yes", prepare=outdated), 6)
+
+    def test_recovers_from_a_sudden_stop(self):
+        self.expect(0, "install", "alpha", "--yes")
+        kept = self.state / ".work/previous/alpha"
+        kept.parent.mkdir(parents=True)
+        self.installed("alpha").rename(kept)
+        (self.state / ".work/resto").mkdir()
+        self.expect(0, "install", text="ya está instalada")
+        self.assertEqual(self.fingerprint("alpha"), self.catalog["skills"][0]["versions"][0]["fingerprint"])
+        self.assertEqual([path.name for path in (self.state / ".work").iterdir()], ["lock"])
+
+    def test_keeps_the_previous_copy_if_it_cannot_be_restored(self):
+        self.selection({"alpha": self.old})
+        self.expect(0, "install", "--yes")
+        self.selection({"alpha": self.new})
+        real, moves = os.replace, []
+
+        def broken(source, target):
+            if Path(target).name == "alpha":
+                moves.append(target)
+                if len(moves) > 1:
+                    raise PermissionError("sin permiso")
+            real(source, target)
+
+        with mock.patch.object(os, "replace", broken):
+            self.expect(2, "install", "--yes")
+        self.assertFalse(self.installed("alpha").exists())
+        self.selection({"alpha": self.old})
+        self.expect(0, "install", text="ya está instalada, v1")
+
+    def test_two_runs_at_once(self):
+        (self.state / ".work").mkdir(exist_ok=True)
+        with open(self.state / ".work/lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.unchanged(2, "install", "alpha", "--yes", text="otra ejecución")
+        self.expect(0, "install", "alpha", "--yes")
+
+    def test_never_writes_outside_the_project(self):
+        outside = self.temporary / "outside"
+        outside.mkdir()
+        for name in ("skills", "third-party-skills/installed", "third-party-skills/.work"):
+            with self.subTest(name):
+                path = self.project / ".claude" / name
+                shutil.rmtree(path, ignore_errors=True)
+                path.symlink_to(outside)
+                self.expect(2, "install", "alpha", "--yes", text="fuera del proyecto")
+                self.assertEqual(list(outside.iterdir()), [])
+                path.unlink()
+        secret = self.temporary / "secret"
+        secret.write_text("secreto")
+        (self.project / ".claude/skills").mkdir()
+        (self.project / ".claude/skills/.gitignore").symlink_to(secret)
+        self.unchanged(1, "install", "alpha", "--yes", text="enlace")
+        self.assertEqual(secret.read_text(), "secreto")
+
+    def test_exclusion_keeps_the_rest(self):
+        ignore = self.project / ".claude/skills/.gitignore"
+        ignore.parent.mkdir()
+        ignore.write_bytes("# mío\r\n/borrador/".encode())
+        self.expect(0, "install", "beta", "--yes")
+        self.assertEqual(ignore.read_bytes().split(b"\n")[:2], ["# mío\r".encode(), b"/borrador/"])
+        ignore.write_bytes(ignore.read_bytes() + b"/otro/\n")
+        self.expect(0, "install", "alpha", "--yes")
+        self.assertEqual(ignore.read_text().splitlines(), [
+            "# mío", "/borrador/", "# inicio: skills de terceros (lo mantiene third-party-skills.py)", "/alpha/", "/beta/",
+            "# fin: skills de terceros", "/otro/"])
+        ignore.write_text(ignore.read_text().replace("# fin: skills de terceros\n", ""))
+        shutil.rmtree(self.installed("alpha"))
+        self.unchanged(1, "install", "--yes", text=".gitignore")
+
+    def test_rejects_a_strange_selection(self):
+        for reason, content in {
+            "commit ajeno": {"schema": 1, "skills": {"alpha": "f" * 40}},
+            "nombre ajeno": {"schema": 1, "skills": {"omega": self.new}},
+            "ruta": {"schema": 1, "skills": {"../../alpha": self.new}},
+            "commit corto": {"schema": 1, "skills": {"alpha": self.new[:7]}},
+            "commit que no es texto": {"schema": 1, "skills": {"alpha": 7}},
+            "formato nuevo": {"schema": 2, "skills": {}},
+            "sin skills": {"schema": 1},
+            "lista": {"schema": 1, "skills": ["alpha"]},
+        }.items():
+            with self.subTest(reason):
+                (self.state / "selection.json").write_text(json.dumps(content))
+                self.unchanged(1, "install", "--yes", text="selection.json")
+
+    def test_same_content_in_two_versions(self):
+        """beta no cambió entre las dos: su huella no basta para saber cuál se eligió."""
+        beta = self.catalog["skills"][1]
+        beta["versions"].append(self.real("beta", self.old, label="v1", status="previous", settings={},
+                                          license={"id": "Apache-2.0", "file": "LICENSE", "added": True}))
+        self.assertEqual(*(version["fingerprint"] for version in beta["versions"]))
+        self.save()
+        self.selection({"beta": self.old})
+        self.expect(0, "install", "--yes")
+        self.unchanged(0, "install", text=("ya está instalada, v1", "update"))
+        self.assertEqual(self.selection(), {"beta": self.old})
+
+    def test_options_cannot_be_abbreviated(self):
+        self.unchanged(2, "install", "alpha", "--ye")
+        self.unchanged(3, "install", "alpha", "--include-duplicates")
+
+
+class Duplicates(Project):
+    def write(self, path, content="---\nname: x\n---\n"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content if isinstance(content, str) else json.dumps(content))
+
+    def plugin(self, name="pack", files=("skills/alpha/SKILL.md",), **changes):
+        folder = self.temporary / "cache" / name
+        for file in files:
+            self.write(folder / file)
+        return {"id": f"{name}@market", "version": "1", "scope": "user", "enabled": True, "installPath": str(folder),
+                **changes}
+
+    def active(self, *plugins):
+        self.plugins.write_text(json.dumps(plugins))
+
+    def omitted(self, *text):
+        personal = self.snapshot(self.temporary / "config") if self.config.exists() else {}
+        self.expect(0, "install", "alpha", "--yes", text=("--include-duplicates", *text))
+        self.assertFalse(self.installed("alpha").exists())
+        self.assertEqual(self.selection(), {"alpha": self.new})
+        self.assertEqual(self.snapshot(self.config) if self.config.exists() else {}, personal)
+        (self.state / "selection.json").unlink()
+
+    def counts(self, expected, *plugins):
+        self.active(*plugins)
+        output = self.expect(3, "install", "alpha")
+        self.assertNotIn("no comprobado, no", output)
+        self.assertEqual("--include-duplicates" in output, expected, output)
+
+    def test_personal_skill(self):
+        self.write(self.config / "skills/alpha/SKILL.md")
+        self.omitted("skill personal", "no tendría efecto", str(self.config))
+
+    def test_skill_from_claude_ai(self):
+        self.write(self.config / "skills/synced/cuenta/alpha/SKILL.md")
+        self.omitted("claude.ai")
+
+    def test_plugin(self):
+        self.active(self.plugin())
+        self.omitted("pack", "/pack:alpha", "solo con su comando")
+
+    def test_only_plugins_active_here(self):
+        self.counts(True, self.plugin(scope="synced"))
+        self.counts(True, self.plugin(scope="managed"))
+        self.counts(True, self.plugin(scope="project", projectPath=str(self.project)))
+        self.counts(False, self.plugin(scope="project", projectPath=str(self.temporary)))
+        self.counts(False, self.plugin(scope="local"))
+        self.counts(False, self.plugin(enabled=False))
+        builtin = {"id": "x@builtin", "version": "1", "scope": "user", "enabled": True}
+        self.counts(False, builtin, self.plugin(installPath=""))
+        self.counts(True, builtin, self.plugin())
+        self.counts(False, self.plugin(name="otro", files=("skills/beta/SKILL.md",)))
+
+    def test_folders_that_a_plugin_declares(self):
+        self.counts(True, self.plugin(name="raiz", files=("alpha/SKILL.md",)))
+        self.counts(True, self.plugin(name="alpha", files=("SKILL.md",)))
+        self.counts(False, self.plugin(name="unica", files=("SKILL.md",)))
+        for index, (declared, file) in enumerate((("./extra/", "extra/alpha/SKILL.md"), (["./x/alpha"], "x/alpha/SKILL.md"))):
+            plugin = self.plugin(name=f"propio{index}", files=(file,))
+            self.write(Path(plugin["installPath"]) / ".claude-plugin/plugin.json", {"skills": declared})
+            self.counts(True, plugin)
+        # Un plugin que es parte de un repositorio carga solo las skills que su entrada nombra.
+        for listed, expected in ((["./skills/alpha"], True), (["./skills/otra"], False)):
+            plugin = self.plugin(name=f"parte{expected}")
+            self.write(Path(plugin["installPath"]) / ".claude-plugin/marketplace.json",
+                       {"plugins": [{"name": f"parte{expected}", "source": "./", "skills": listed}]})
+            self.counts(expected, plugin)
+
+    def test_unknown_when_plugins_cannot_be_read(self):
+        for content in ("no es json", '{"error": 1}', "[7]"):
+            self.plugins.write_text(content)
+            self.expect(3, "install", "alpha", text="no comprobado")
+        (self.temporary / "bin/claude").write_text("#!/bin/sh\nexit 1\n")
+        self.expect(3, "install", "alpha", text="no comprobado")
+        with mock.patch.object(tps.shutil, "which", return_value=None):
+            self.expect(3, "install", "alpha", text="no comprobado")
+
+    def test_can_be_included(self):
+        self.active(self.plugin())
+        self.expect(3, "install", "alpha", "--include-duplicates", text="/pack:alpha")
+        self.expect(0, "install", "alpha", "--yes", "--include-duplicates")
+        self.assertTrue(self.installed("alpha").is_dir())
+        # Ya instalada, no se vuelve a preguntar.
+        self.unchanged(0, "install", text="ya está instalada")
+
+    def test_nothing_to_confirm_when_all_are_omitted(self):
+        self.write(self.config / "skills/alpha/SKILL.md")
+        self.selection({"alpha": self.new})
+        self.unchanged(0, "install", text="skill personal")
 
 
 if __name__ == "__main__":

@@ -5,6 +5,14 @@ Uso, desde cualquier carpeta del proyecto:
 
     python3 .claude/scripts/third-party-skills.py <comando> [opciones]
 
+    list              muestra el catálogo y lo que está instalado
+    show <skill>      muestra la ficha completa de una skill
+    install           instala la selección del proyecto: es el comando después de clonar
+    install <skill>…  suma skills a la selección y las instala; con --all, todas
+
+    --yes                 aplica sin preguntar
+    --include-duplicates  instala también las que ya tienes por otra vía
+
 Para quien mantiene la base:
 
     measure <repositorio> <commit> [--path <carpeta>] [--license <archivo>] [--output <carpeta>]
@@ -18,6 +26,7 @@ Códigos de salida:
     0  hecho, o todo conforme
     1  hay algo que corregir; se lista uno por línea
     2  no se pudo completar, y no quedó ningún cambio
+    3  falta confirmar; se mostró el plan y no cambió nada
 """
 import argparse
 import contextlib
@@ -26,6 +35,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -39,11 +49,14 @@ SCHEMA = 1
 SKILL_FILE = "SKILL.md"
 IGNORED = ".DS_Store"
 COMMAND_ONLY = "user-invocable-only"
+IGNORE_START = "# inicio: skills de terceros (lo mantiene third-party-skills.py)"
+IGNORE_END = "# fin: skills de terceros"
 
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 REPOSITORY = re.compile(r"https://github\.com/[A-Za-z0-9-]+/(?!\.{1,2}$)[A-Za-z0-9._-]+(?<!\.git)")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 FINGERPRINT = re.compile(r"[0-9a-f]{64}")
+REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
 # Un comodín, un rango o `latest` dejarían que el programa cambie sin revisión.
 EXACT_VERSION = re.compile(r"\d+(\.\d+)+((-|\+|a|b|rc|\.dev|\.post)[0-9A-Za-z.+-]+)?")
 # En npm, `1.2` también es un rango: solo tres números fijan una versión.
@@ -92,10 +105,18 @@ def git(folder, *args, data=None):
     return result.stdout
 
 
+def check_inside(*folders):
+    """Un enlace en el proyecto podría llevar una escritura a otra parte del equipo."""
+    for folder in folders:
+        if ROOT not in folder.resolve().parents:
+            raise Stop(f"{folder.relative_to(ROOT)} lleva fuera del proyecto. No se escribe ahí.")
+
+
 @contextlib.contextmanager
 def workspace():
     """Carpeta temporal dentro del proyecto. Se borra siempre al salir."""
     base = in_state(".work")
+    check_inside(base)
     base.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=base) as folder:
         yield Path(folder)
@@ -291,7 +312,7 @@ def load_json(path):
     return content
 
 
-def load_catalog():
+def read_catalog():
     catalog = load_json(in_state("catalog.json"))
     schema = catalog.get("schema")
     if type(schema) is not int or schema < 1:
@@ -299,6 +320,50 @@ def load_catalog():
     if schema > SCHEMA:
         raise Stop(f"catalog.json usa el formato {schema} y este script conoce hasta el {SCHEMA}: actualiza la base", 1)
     return catalog
+
+
+def load_catalog():
+    """El catálogo ya comprobado: lo que sigue puede confiar en su forma."""
+    catalog = read_catalog()
+    problems = list(check_catalog(catalog))
+    if problems:
+        raise Stop(f"El catálogo tiene {len(problems)} incumplimientos. Revísalos con validate.", 1)
+    return catalog
+
+
+def load_settings():
+    return load_json(in_claude("settings.json")) if in_claude("settings.json").exists() else {}
+
+
+def load_selection(catalog):
+    """{skill: commit} que eligió el proyecto. Solo admite lo que está en el catálogo."""
+    path = in_state("selection.json")
+    if read_text(path) is None:
+        return {}
+    content = load_json(path)
+    selected = content.get("skills")
+    if content.get("schema") != SCHEMA or not isinstance(selected, dict):
+        raise Stop("selection.json: formato desconocido", 1)
+    skills = by_name(catalog)
+    for name, commit in selected.items():
+        if name not in skills:
+            raise Stop(f"selection.json: {name!r} no está en el catálogo", 1)
+        if skills[name]["status"] != "excluded" and not find_version(skills[name], commit):
+            raise Stop(f"selection.json: {name} pide el commit {commit!r}, que no está en el catálogo. "
+                       "Trae el catálogo vigente, o quita la skill y vuelve a instalarla.", 1)
+    return selected
+
+
+def by_name(catalog):
+    return {skill["name"]: skill for skill in catalog["skills"]}
+
+
+def find_version(skill, commit):
+    return next((version for version in skill["versions"] if version["commit"] == commit), None)
+
+
+def current_version(skill):
+    return next((version for version in skill["versions"] if version["status"] == "current"), None)
 
 
 # Forma de cada parte. Una lista de un elemento describe cada entrada de esa lista.
@@ -317,7 +382,7 @@ SKILL = {
     "activation": ("auto", "command"), "related": [str], "not_included": [str], "notes": [str],
     "versions": [VERSION],
 }
-CATALOG = {"schema": int, "updated": "date", "source": {"repository": REPOSITORY, "ref": str}, "skills": list}
+CATALOG = {"schema": int, "updated": "date", "source": {"repository": REPOSITORY, "ref": REF}, "skills": list}
 
 
 def is_date(value):
@@ -358,6 +423,8 @@ def check_shape(value, shape, where):
             yield f"{where}: debe ser un texto"
     elif type(value) is not shape or (shape is str and not value.strip()):
         yield f"{where}: falta su valor o no es del tipo esperado"
+    elif shape is str and not value.isprintable():
+        yield f"{where}: tiene caracteres de control, que podrían alterar lo que se ve en la terminal"
 
 
 def check_skill(skill, names):
@@ -462,7 +529,7 @@ def settings_gaps(skill, version, settings):
             yield "skillOverrides", skill["name"], COMMAND_ONLY
 
 
-def check_catalog(catalog, settings):
+def check_catalog(catalog):
     yield from check_shape(catalog, CATALOG, "catalog.json")
     skills = catalog.get("skills")
     if not isinstance(skills, list):
@@ -478,10 +545,464 @@ def check_catalog(catalog, settings):
         if problems:
             continue
         yield from check_skill(skill, names)
-        for version in skill["versions"]:
-            if version["status"] == "current":
-                for section, key, value in settings_gaps(skill, version, settings):
-                    yield f"settings.json: {section}.{key} debe ser {value!r}, por {skill['name']}"
+
+
+# --- Proyecto -----------------------------------------------------------------
+
+ABSENT, FOREIGN, MODIFIED, INTACT = "faltante", "ajena", "modificada", "intacta"
+
+
+def folder_of(name):
+    return in_claude("skills", name)
+
+
+def record_of(name):
+    """Manifiesto local. Que exista indica que la carpeta la instaló este script."""
+    return in_state("installed", f"{name}.manifest")
+
+
+def local_state(skill, commit):
+    """(estado, versión) de lo que hay en el disco. Decide el contenido, no el manifiesto local.
+
+    Si dos versiones tienen el mismo contenido, se toma la del commit pedido.
+    """
+    folder = folder_of(skill["name"])
+    if not os.path.lexists(folder):
+        return ABSENT, None
+    if not record_of(skill["name"]).is_file():
+        return FOREIGN, None
+    if folder.is_symlink() or not folder.is_dir():
+        return MODIFIED, None
+    found = fingerprint(scan(folder))
+    same = [version for version in skill["versions"] if version["fingerprint"] == found]
+    if not same:
+        return MODIFIED, None
+    return INTACT, next((version for version in same if version["commit"] == commit), same[0])
+
+
+# --- Escritura ----------------------------------------------------------------
+
+@contextlib.contextmanager
+def exclusive():
+    """Una escritura a la vez. Al entrar repone lo que dejó una ejecución cortada de golpe."""
+    import fcntl  # solo aquí, para que los comandos de lectura no dependan de él
+
+    work = in_state(".work")
+    check_inside(in_claude("skills"), in_state("installed"), work)
+    work.mkdir(parents=True, exist_ok=True)
+    with open(work / "lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Stop("Hay otra ejecución en curso. Espera a que termine y repite el comando.")
+        previous = work / "previous"
+        for kept in list(previous.iterdir()) if previous.is_dir() else ():
+            if not os.path.lexists(folder_of(kept.name)):
+                os.replace(kept, folder_of(kept.name))
+        for rest in list(work.iterdir()):
+            if rest.is_dir() and not rest.is_symlink():
+                shutil.rmtree(rest)
+            elif rest.name != "lock":
+                rest.unlink()
+        yield
+
+
+def read_text(path):
+    """Texto tal cual, sin convertir saltos de línea. None si el archivo no existe."""
+    if path.is_symlink():
+        raise Stop(f"{path.relative_to(ROOT)} es un enlace. Reemplázalo por un archivo.", 1)
+    try:
+        return path.read_bytes().decode("utf-8")
+    except FileNotFoundError:
+        return None
+    except UnicodeDecodeError:
+        raise Stop(f"{path.relative_to(ROOT)} no está en UTF-8.", 1)
+
+
+def write_text(path, text):
+    """Reemplaza un archivo de una vez. Sin texto, lo borra."""
+    if text is None:
+        with contextlib.suppress(FileNotFoundError):
+            path.unlink()
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = in_state(".work", "text")
+    temporary.write_bytes(text.encode())
+    temporary.chmod(0o644)
+    os.replace(temporary, path)
+
+
+def ignore_text(text, names):
+    """Contenido de .claude/skills/.gitignore. Solo cambia lo que está entre las marcas."""
+    lines = (text or "").splitlines(keepends=True)
+    marks = [index for index, line in enumerate(lines) if line.strip() in (IGNORE_START, IGNORE_END)]
+    if marks and [lines[index].strip() for index in marks] != [IGNORE_START, IGNORE_END]:
+        raise Stop(".claude/skills/.gitignore tiene incompletas las marcas de este script. "
+                   "Borra las que queden y repite el comando.", 1)
+    first, last = marks or (len(lines), len(lines) - 1)
+    before, after = "".join(lines[:first]), "".join(lines[last + 1:])
+    if names and before and not before.endswith("\n"):
+        before += "\n"
+    block = [IGNORE_START, *(f"/{name}/" for name in sorted(names)), IGNORE_END] if names else []
+    return before + "".join(f"{line}\n" for line in block) + after or None
+
+
+def apply_changes(changes, selection):
+    """Cambia skills instaladas, su manifiesto, la exclusión de git y la selección.
+
+    `changes` es {skill: archivos}, o None para quitarla. Si algo falla, todo vuelve a como estaba.
+    """
+    ignore, chosen = in_claude("skills", ".gitignore"), in_state("selection.json")
+    undo = []
+
+    def change_text(path, text):
+        before = read_text(path)
+        if text != before:
+            undo.append(lambda: write_text(path, before))
+            write_text(path, text)
+
+    def move(source, target):
+        def back():
+            if os.path.lexists(target) and not os.path.lexists(source):
+                os.replace(target, source)
+        undo.append(back)
+        os.replace(source, target)
+
+    def ignored():
+        """Lo elegido y lo instalado: así nada queda visible para git en ningún momento."""
+        return {*selection, *(path.stem for path in in_state("installed").glob("*.manifest"))}
+
+    with workspace() as folder:
+        for name, files in changes.items():
+            if files is not None:
+                (folder / name).mkdir()
+                write_files(files, folder / name)
+                if scan(folder / name) != digests(files):
+                    raise Stop("Lo escrito en el disco no coincide con lo descargado.")
+        previous = in_state(".work", "previous")
+        previous.mkdir(exist_ok=True)
+        in_claude("skills").mkdir(exist_ok=True)
+        try:
+            change_text(ignore, ignore_text(read_text(ignore), ignored() | set(changes)))
+            for name, files in changes.items():
+                if files is not None:
+                    change_text(record_of(name), manifest(digests(files)))
+                if os.path.lexists(folder_of(name)):
+                    move(folder_of(name), previous / name)
+                if files is not None:
+                    move(folder / name, folder_of(name))
+                else:
+                    change_text(record_of(name), None)
+            content = {"schema": SCHEMA, "skills": dict(sorted(selection.items()))}
+            change_text(chosen, json.dumps(content, indent=2) + "\n" if selection else None)
+            change_text(ignore, ignore_text(read_text(ignore), ignored()))
+        except BaseException:
+            # Si reponer también falla, la copia anterior queda en previous para la próxima ejecución.
+            for action in reversed(undo):
+                action()
+            raise
+        for name in changes:
+            shutil.rmtree(previous / name, ignore_errors=True)
+        with contextlib.suppress(OSError):
+            previous.rmdir()
+
+
+# --- Duplicados ---------------------------------------------------------------
+
+def config_folder():
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+
+
+def active_plugins():
+    """[(nombre, carpeta)] de los plugins que cargan en este proyecto. None si no se pudo saber."""
+    program = shutil.which("claude")
+    if not program:
+        return None
+    try:
+        result = subprocess.run([program, "plugin", "list", "--json"], cwd=ROOT, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30, check=True)
+        found = []
+        for plugin in json.loads(result.stdout):
+            other = plugin["scope"] in ("project", "local") and Path(plugin.get("projectPath") or "/").resolve() != ROOT
+            folder = plugin.get("installPath")  # los integrados en Claude Code no la traen
+            if plugin["enabled"] and folder and not other:
+                found.append((plugin["id"].split("@")[0], Path(folder)))
+        return found
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, AttributeError):
+        return None
+
+
+def plugin_provides(plugin, folder, name):
+    """Si un plugin carga esa skill: en skills/, en su raíz o en las carpetas que declara."""
+    def declared(file, pick):
+        try:
+            paths = pick(json.loads((folder / ".claude-plugin" / file).read_text(encoding="utf-8")))
+            return [paths] if isinstance(paths, str) else [path for path in paths or () if isinstance(path, str)]
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            return []
+
+    # Si el plugin es parte de un repositorio, su entrada nombra las únicas skills que carga.
+    paths = declared("marketplace.json", lambda content: next(
+        (entry.get("skills") for entry in content["plugins"] if entry["name"] == plugin), None))
+    if not paths:
+        paths = ["skills", ".", *declared("plugin.json", lambda content: content.get("skills"))]
+        if plugin == name and (folder / SKILL_FILE).is_file():
+            return True
+    return any((folder / path / name / SKILL_FILE).is_file()
+               or (Path(path).name == name and (folder / path / SKILL_FILE).is_file()) for path in paths)
+
+
+def duplicates(skill, plugins):
+    """Dónde más tiene la persona esa skill, y qué pasa si se instala igual."""
+    name, personal = skill["name"], config_folder() / "skills"
+    if (personal / name / SKILL_FILE).is_file():
+        yield "ya la tienes como skill personal. Claude Code usa esa, así que la del proyecto no tendría efecto."
+    if any(personal.glob(f"synced/*/{name}/{SKILL_FILE}")):
+        yield f"ya la tienes en claude.ai. Si la instalas, /{name} usará la del proyecto."
+    for plugin, folder in plugins or ():
+        if plugin_provides(plugin, folder, name):
+            yield (f"ya la tienes en el plugin {plugin}. Si la instalas, cargan las dos: /{name} y /{plugin}:{name}."
+                   + (" La del plugin puede activarse sola: usarla solo con su comando no rige para plugins."
+                      if skill["activation"] == "command" else ""))
+
+
+# --- Presentación -------------------------------------------------------------
+
+def show_date(value):
+    return "-".join(reversed(value.split("-")))
+
+
+def weight(version):
+    return f"{version['size_kb']:,} KB".replace(",", ".")
+
+
+def usage(skill):
+    return f"solo con /{skill['name']}" if skill["activation"] == "command" else f"con /{skill['name']} o sola"
+
+
+def requirement(entry):
+    if "command" not in entry:
+        return f"{entry['name']}: no comprobado"
+    found = isinstance(entry["command"], str) and shutil.which(entry["command"])
+    return f"{entry['name']}: " + ("encontrado, sin revisar su versión" if found else "no se encontró en esta máquina")
+
+
+def card(skill, version):
+    """Lo que la persona debe saber antes de instalar."""
+    license = version["license"]
+    yield f"Peso: {weight(version)} en {version['files']} archivos"
+    yield f"Licencia: {license['id']}, en {license['file']}" + (
+        ", que se agrega desde la raíz del repositorio" if license["added"] else "")
+    yield f"Se usa: {usage(skill)}"
+    for title, entries in (
+        ("Requisitos", [requirement(entry) for entry in version["requires"]]),
+        ("Servicios externos", version["services"]),
+        ("Puede enviar datos. Queda apagado salvo en el caso que se indica",
+         [f"{entry['what']}. Destino: {entry['to']}. Caso: {entry['enable']}" for entry in version["sends"]]),
+        ("Descarga al usarse, sin que se haya analizado por dentro",
+         [f"{entry['name']} {entry['version']}, desde {entry['from']}" for entry in version["downloads"]]),
+        ("Avisos", skill["notes"]),
+        ("Riesgos graves que la base aceptó",
+         [f"{risk['finding']}: {risk['reason']}" for risk in version["accepted_risks"]]),
+        ("Se apoya en", skill["related"]),
+        ("Cita y no está en el catálogo", skill["not_included"]),
+    ):
+        if entries:
+            yield f"{title}:"
+            yield from (f"  - {entry}" for entry in entries)
+    yield f"Análisis: .claude/third-party-skills/{version['review']}"
+
+
+def list_skills(options):
+    catalog = load_catalog()
+    selection = load_selection(catalog)
+    print(f"Catálogo del {show_date(catalog['updated'])}\n")
+    for skill in catalog["skills"]:
+        name, version = skill["name"], current_version(skill)
+        if folder_of(name).is_dir() and record_of(name).is_file():
+            state = "instalada"
+        elif name in selection:
+            state = "elegida, falta instalarla"
+        else:
+            state = "disponible"
+        if skill["status"] == "excluded":
+            detail = f"excluida: {skill['excluded']['reason']}"
+        elif version:
+            detail = f"{version['label']:<12}{weight(version):>10}   {state}, se usa {usage(skill)}"
+        elif skill["versions"] and skill["versions"][0]["status"] == "retired":
+            detail = f"retirada: {skill['versions'][0]['retired']['reason']}"
+        else:
+            detail = "sin versión vigente"
+        print(f"{name:<32}{detail}\n    {skill['purpose']}")
+    return 0
+
+
+def show(options):
+    skill = by_name(load_catalog()).get(options.skill)
+    if not skill:
+        raise Stop(f"{options.skill} no está en el catálogo. Los nombres se ven con list.", 1)
+    print(f"{skill['name']}: {skill['purpose']}")
+    print(f"Repositorio: {skill['repository']}")
+    if skill["status"] == "excluded":
+        excluded = skill["excluded"]
+        print(f"Estado: excluida el {show_date(excluded['date'])}. {excluded['reason']}")
+        print(f"Análisis: .claude/third-party-skills/{excluded['review']}")
+        return 0
+    states = {"current": "vigente", "previous": "anterior", "retired": "retirada"}
+    for index, version in enumerate(skill["versions"]):
+        state = states[version["status"]]
+        if version["status"] == "retired":
+            state += f" el {show_date(version['retired']['date'])}. {version['retired']['reason']}"
+        if index:
+            print(f"Otra versión: {version['label']}, {version['commit']}, {state}")
+            continue
+        print(f"Versión: {version['label']}, {state}")
+        print(f"Commit: {version['commit']}")
+        print(f"Carpeta: {version['path'] or 'raíz del repositorio'}")
+        print(f"Huella: {version['fingerprint']}")
+        print(f"Aprobada: {show_date(version['approved'])}")
+        print("\n".join(card(skill, version)))
+    return 0
+
+
+# --- Instalación --------------------------------------------------------------
+
+def worst(codes):
+    """Con varias skills, el comando termina con el código más grave."""
+    return min(codes, key=(2, 1, 3, 0).index, default=0)
+
+
+def confirmed(options):
+    if options.yes:
+        return True
+    if sys.stdin and sys.stdin.isatty():
+        with contextlib.suppress(EOFError):
+            return input("\n¿Aplicar? [s/N] ").strip().casefold() in ("s", "si", "sí")
+        return False
+    print("\nFalta confirmar: nada cambió. Para aplicar el plan, repite el comando con --yes.")
+    return False
+
+
+def check_settings(skill, version, settings):
+    """El script no cambia la configuración: muestra lo que falta y se detiene."""
+    gaps = {}
+    for section, key, value in settings_gaps(skill, version, settings):
+        gaps.setdefault(section, {})[key] = value
+    if gaps:
+        raise Stop("a .claude/settings.json le falta esto. Agrégalo y repite el comando:\n"
+                   + json.dumps(gaps, indent=2, ensure_ascii=False), 1)
+
+
+def download(skill, version):
+    license = version["license"]
+    files = fetch_skill(skill["repository"], version["commit"], version["path"],
+                        license["file"] if license["added"] else None)
+    if fingerprint(digests(files)) != version["fingerprint"]:
+        raise Stop("la huella de lo descargado no coincide con el catálogo. No se instaló.")
+    return files
+
+
+def newer_notice(skill, version):
+    current = current_version(skill)
+    if current and current["commit"] != version["commit"]:
+        return f" Hay una más nueva, {current['label']}: se cambia con update {skill['name']}."
+    return ""
+
+
+def version_to_install(skill, commit):
+    """La que fija la selección o, si es nueva en el proyecto, la vigente."""
+    if skill["status"] == "excluded":
+        raise Stop(f"está excluida. {skill['excluded']['reason']}", 1)
+    version = find_version(skill, commit) if commit else current_version(skill) or skill["versions"][0]
+    if version["status"] == "retired":
+        raise Stop(f"{version['label']} se retiró el {show_date(version['retired']['date'])}. "
+                   f"{version['retired']['reason']}", 1)
+    return version
+
+
+def install(options):
+    with exclusive():
+        catalog = load_catalog()
+        selection, settings, skills = load_selection(catalog), load_settings(), by_name(catalog)
+        names = options.skills or list(selection)
+        if options.all:
+            names = [skill["name"] for skill in catalog["skills"] if current_version(skill)]
+        if not names:
+            print("Este proyecto no tiene skills elegidas. Míralas con list e instala con install <skill>.")
+            return 0
+
+        codes, plan = [], []
+        for name in dict.fromkeys(names):
+            try:
+                if name not in skills:
+                    raise Stop("no está en el catálogo. Los nombres se ven con list.", 1)
+                skill = skills[name]
+                version = version_to_install(skill, selection.get(name))
+                state, found = local_state(skill, version["commit"])
+                if state == FOREIGN:
+                    raise Stop(f"ya existe .claude/skills/{name} y no la instaló este script. No se toca.", 1)
+                if state == MODIFIED:
+                    raise Stop("tiene cambios locales. No se toca. Míralos con verify.", 1)
+                ready = state == INTACT and found["fingerprint"] == version["fingerprint"]
+                if ready and name in selection:
+                    print(f"{name}: ya está instalada, {version['label']}.{newer_notice(skill, version)}")
+                    continue
+                check_settings(skill, version, settings)
+                plan.append((skill, version, found, ready))
+            except Stop as stop:
+                print(f"{name}: {stop}")
+                codes.append(stop.code)
+
+        omitted = set()
+        if any(found is None for _, _, found, _ in plan):
+            plugins = active_plugins()
+            print(f"Duplicados: se revisó {config_folder()}"
+                  + ("" if plugins is not None else ". Plugins: no comprobado, no se pudieron consultar"))
+            for skill, _, found, _ in plan:
+                for reason in duplicates(skill, plugins) if found is None else ():
+                    print(f"{skill['name']}: {reason}")
+                    if not options.include_duplicates:
+                        omitted.add(skill["name"])
+        if omitted:
+            print(f"Se omite en esta máquina: {', '.join(sorted(omitted))}. "
+                  "Para instalar igual, agrega --include-duplicates.")
+
+        chosen = {*selection, *(skill["name"] for skill, *_ in plan)}
+        plan = [item for item in plan if item[0]["name"] not in omitted or item[0]["name"] not in selection]
+        if not plan:
+            return worst(codes)
+        for skill, version, found, ready in plan:
+            name = skill["name"]
+            if name in omitted or ready:
+                print(f"\n{name} {version['label']}: solo se agrega a la selección del proyecto.")
+                continue
+            print(f"\n{name} {version['label']}: {skill['purpose']}.{newer_notice(skill, version)}")
+            if found:
+                print(f"  Reemplaza a {found['label']}, que está intacta.")
+            print("\n".join(f"  {line}" for line in card(skill, version)))
+            missing = [related for related in skill["related"] if related not in chosen]
+            if missing:
+                print(f"  Falta en tu selección: {', '.join(missing)}. Para sumarla: install {' '.join(missing)}")
+        if not confirmed(options):
+            return worst([*codes, 3])
+
+        print()
+        before = selection
+        for skill, version, _, ready in plan:
+            name = skill["name"]
+            try:
+                only_selection = name in omitted or ready
+                changes = {} if only_selection else {name: download(skill, version)}
+                updated = {**selection, name: version["commit"]}
+                apply_changes(changes, updated)
+                selection = updated
+                print(f"{name}: {'agregada a la selección' if only_selection else 'instalada'}, {version['label']}.")
+            except (Stop, OSError) as error:
+                print(f"{name}: {error}")
+                codes.append(error.code if isinstance(error, Stop) else 2)
+        if selection != before:
+            print("Versiona .claude/third-party-skills/selection.json y .claude/skills/.gitignore.")
+        return worst(codes)
 
 
 # --- Comandos -----------------------------------------------------------------
@@ -554,8 +1075,13 @@ def measure(options):
 
 
 def validate(options):
-    catalog = load_catalog()
-    problems = list(check_catalog(catalog, load_json(in_claude("settings.json"))))
+    catalog = read_catalog()
+    problems = list(check_catalog(catalog))
+    if not problems:
+        settings = load_settings()
+        problems = [f"settings.json: {section}.{key} debe ser {value!r}, por {skill['name']}"
+                    for skill in catalog["skills"] if current_version(skill)
+                    for section, key, value in settings_gaps(skill, current_version(skill), settings)]
     for problem in problems:
         print(problem)
     print(f"No conforme: {len(problems)} incumplimientos" if problems
@@ -567,6 +1093,22 @@ def build_parser():
     # Sin abreviaturas: una opción escrita a medias eludiría las reglas de settings.json.
     parser = argparse.ArgumentParser(description="Catálogo de skills de terceros.", allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", metavar="comando", required=True)
+
+    command = commands.add_parser("list", allow_abbrev=False, help="muestra el catálogo y lo que está instalado")
+    command.set_defaults(run=list_skills)
+
+    command = commands.add_parser("show", allow_abbrev=False, help="muestra la ficha completa de una skill")
+    command.add_argument("skill")
+    command.set_defaults(run=show)
+
+    command = commands.add_parser("install", allow_abbrev=False,
+                                  help="instala la selección del proyecto, o las skills que se indiquen")
+    command.add_argument("skills", nargs="*", metavar="skill")
+    command.add_argument("--all", action="store_true", help="todas las disponibles")
+    command.add_argument("--include-duplicates", action="store_true",
+                         help="instala también las que ya tienes por otra vía")
+    command.add_argument("--yes", action="store_true", help="aplica sin preguntar")
+    command.set_defaults(run=install)
 
     command = commands.add_parser("measure", allow_abbrev=False,
                                   help="calcula archivos, peso y huella para armar una ficha")
@@ -585,7 +1127,10 @@ def build_parser():
 
 
 def main(arguments=None):
-    options = build_parser().parse_args(arguments)
+    parser = build_parser()
+    options = parser.parse_args(arguments)
+    if getattr(options, "all", False) and options.skills:
+        parser.error("--all no se combina con nombres de skills")
     try:
         return options.run(options)
     except Stop as stop:

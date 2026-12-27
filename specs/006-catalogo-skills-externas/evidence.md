@@ -46,7 +46,7 @@ Cuatro sesiones no interactivas de Claude Code 2.1.358 con Haiku, solo con la co
 
 ### Hallazgos para las historias siguientes
 
-- **Dos versiones pueden tener la misma huella.** `hyperframes` y `hyperframes-registry` no cambiaron entre v0.10.75 y v0.10.76. `contracts/catalog.md` §4 dice que el commit instalado se obtiene buscando su huella en el catálogo, y en ese caso no alcanza. Se resuelve en la historia 2.
+- **Dos versiones pueden tener la misma huella.** `hyperframes` y `hyperframes-registry` no cambiaron entre v0.10.75 y v0.10.76. Buscar la huella en el catálogo no alcanza para saber cuál se eligió. Resuelto en la historia 2: manda el commit de la selección (`contracts/catalog.md` §4).
 - **Las opciones del script no admiten abreviaturas.** De lo contrario, `--ye` equivaldría a `--yes` y eludiría la regla `ask`. Lo cubre una prueba.
 - **`archify` trae dos licencias y un archivo `NOTICE`.** La ficha debe reflejarlo.
 
@@ -152,7 +152,7 @@ La regla de `resolve.mjs` se agregó después, a raíz de una revisión automát
 | 2026-12-27 | Abrir el análisis de cada ficha | Mismo commit y huella, decisión y lo no revisado | Los once | Conforme |
 | 2026-12-27 | Quitar `approved` de `archify` en una copia | Código 1, nombra la ficha | `archify.versions[0].approved: falta`, código 1 | Conforme |
 | 2026-12-27 | Pruebas del script, de `visual-docs` y de Atlassian | Pasan | 27 de 27, 4 de 4 y conforme | Conforme |
-| | `list` y `show` | Once skills y ficha completa | Pendiente: nacen en la historia 2 | Pendiente |
+| 2026-12-27 | `list` y `show`, corridos en la historia 2 | Once skills y ficha completa | Las once disponibles. `show archify` entrega su ficha y la ruta de su análisis | Conforme |
 
 **SC-001 y SC-002, cumplidos**: once skills resueltas, cada una con análisis de su mismo commit y aprobación fechada.
 
@@ -172,3 +172,29 @@ El dueño dejó decidido:
 
 | Tarea | Duda | Decisión | Motivo |
 | --- | --- | --- | --- |
+| T027 | El modelo de datos buscaba skills de plugins solo en `skills/`. HyperFrames las deja en la raíz del plugin, y el repositorio de Anthropic reparte las suyas entre varios plugins | Mirar también la raíz y las carpetas que declara el plugin. Si su entrada nombra las skills, contar solo esas | Así lo describe la documentación de Claude Code. Buscar solo en `skills/` daría omisiones y avisos falsos |
+| T030 | La copia pesaba 202 KB más, sobre el tope de 200 de SC-003 | Mantener el tope. Las pruebas del script, 50 KB, quedan fuera de la copia con `export-ignore` en `.gitattributes` | Solo sirven para mantener la base. Se revierte borrando una línea |
+
+## Historia 2: instalar solo las elegidas
+
+Proyectos temporales creados con `git archive`, en macOS, con los plugins personales activos.
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-27 | T025, pruebas nuevas antes del código | Fallan | Fallan las 33 | Conforme |
+| 2026-12-27 | T029, las mismas con el código | Pasan | 61 de 61, en 20 segundos y sin red | Conforme |
+| 2026-12-27 | Peso de un proyecto sin skills (SC-003) | 200 KB más, a lo sumo | 152,7 KB más. Se mide de nuevo al cierre | Conforme |
+| 2026-12-27 | `install webapp-testing systematic-debugging` sin terminal | Plan, código 3, sin cambios | Así fue. `git status` vacío | Conforme |
+| 2026-12-27 | Lo mismo con `--yes` | Instaladas, o aviso de duplicado | `webapp-testing` instalada. `systematic-debugging` omitida porque está en el plugin `superpowers`, y agregada a la selección | Conforme |
+| 2026-12-27 | `git add -A` | Solo la selección y la exclusión | Dos archivos: `selection.json` y `.claude/skills/.gitignore` | Conforme |
+| 2026-12-27 | Clonar y ejecutar `install --yes` (SC-005) | Mismas skills, misma huella | Una instalada y la otra omitida por el mismo plugin, sin cambios en git | Conforme |
+| 2026-12-27 | Las once con `--include-duplicates` (SC-004) | Menos de 20 KB en git | 1,1 KB en total. En disco, 45 MB fuera de git | Conforme |
+| 2026-12-27 | Clonar ese proyecto y repetir (SC-005) | Idénticas | Las once, con la huella del catálogo. `diff -r` sin diferencias | Conforme |
+| 2026-12-27 | Una skill propia llamada `webapp-testing` | No se toca | Código 1, contenido intacto y sin exclusión de git. La otra skill pedida sí se instaló | Conforme |
+| 2026-12-27 | Sin red, con un proxy inexistente | Código 2, sin restos | Código 2. La selección y la skill ya instalada quedaron iguales | Conforme |
+| 2026-12-27 | `settings.json` con otra versión de HyperFrames | No instala y muestra el fragmento | Código 1 y el fragmento con `0.10.76` | Conforme |
+| 2026-12-27 | Tiempo de una skill de menos de 1 MB | Menos de 10 segundos | 2,2 segundos. Las once, 23 segundos | Conforme |
+
+Las fallas provocadas de SC-007 están en las pruebas sin red: huella distinta, commit inexistente, falla de descarga, carpeta sin permiso y un corte antes y después de cada escritura. En todas, el proyecto queda como estaba.
+
+**Error encontrado en vivo.** La primera corrida informó "Plugins: no comprobado". Los plugins integrados en Claude Code no traen `installPath` y la lectura descartaba la lista completa. Se corrigió, con su prueba.

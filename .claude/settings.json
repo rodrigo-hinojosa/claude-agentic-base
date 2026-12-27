@@ -37,6 +37,7 @@
       "Bash(*plugin-cli.mjs* cloudrun *)",
       "Bash(*plugin-cli.mjs* media-use *)",
       "Bash(*media-use/audio/scripts/*)",
+      "Bash(*media-use/scripts/resolve.mjs*)",
       "Bash(*anatomy/scripts/publish.mjs*)"
     ],
     "deny": [

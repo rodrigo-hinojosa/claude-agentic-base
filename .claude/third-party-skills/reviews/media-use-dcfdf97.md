@@ -69,7 +69,7 @@ Consigue o crea música, voz, efectos, imágenes y transcripciones para videos d
 
 **Procesos.** Los scripts llaman a FFmpeg, Python, Node.js, `parakeet-mlx` y el programa HyperFrames con argumentos separados, sin pasar por la terminal. No se encontró forma de inyectar comandos con nombres de archivo ni direcciones.
 
-**Control probado.** El 27-12-2026 se probaron `Bash(*plugin-cli.mjs* media-use *)` y `Bash(*media-use/audio/scripts/*)` como reglas que piden confirmación, en un proyecto desechable con Claude Code 2.1.358, Haiku y scripts falsos que solo anotan. Pidieron confirmación `media-use generate` y el motor de audio, tanto directo como a través del lanzador. La persona ve el comando antes de que corra, no el costo ni el servicio que usará. Nada de esto rige fuera de Claude Code.
+**Control probado.** El 27-12-2026 se probaron `Bash(*plugin-cli.mjs* media-use *)` y `Bash(*media-use/audio/scripts/*)` como reglas que piden confirmación, en un proyecto desechable con Claude Code 2.1.358, Haiku y scripts falsos que solo anotan. Pidieron confirmación `media-use generate` y el motor de audio, tanto directo como a través del lanzador. Después se agregó `Bash(*media-use/scripts/resolve.mjs*)`, porque ese script ejecutado directo no pasaba por las otras dos: pidió confirmación, y `dither.mjs`, que trabaja solo en el equipo, siguió sin pedirla. La persona ve el comando antes de que corra, no el costo ni el servicio que usará. Nada de esto rige fuera de Claude Code.
 
 ## Qué no se revisó
 

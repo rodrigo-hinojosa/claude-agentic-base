@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "updated": "2026-12-27",
+  "source": {
+    "repository": "https://github.com/rodrigo-hinojosa/claude-agentic-base",
+    "ref": "main"
+  },
+  "skills": [
+    {
+      "name": "systematic-debugging",
+      "purpose": "Método para encontrar la causa de un error antes de corregirlo",
+      "repository": "https://github.com/obra/superpowers",
+      "status": "available",
+      "activation": "auto",
+      "related": [
+        "test-driven-development",
+        "verification-before-completion"
+      ],
+      "not_included": [],
+      "notes": [
+        "Nombra a sus compañeras con el prefijo del plugin, como superpowers:test-driven-development. En la base se llaman sin ese prefijo.",
+        "test-driven-development solo se activa cuando la persona escribe /test-driven-development: el agente no puede seguir solo esa referencia."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+          "label": "v7.1.0",
+          "path": "skills/systematic-debugging",
+          "license": {
+            "id": "MIT",
+            "file": "LICENSE",
+            "added": true
+          },
+          "requires": [
+            {
+              "name": "Node.js, solo para el script que busca la prueba que deja residuos",
+              "command": "npm"
+            }
+          ],
+          "services": [],
+          "sends": [],
+          "downloads": [],
+          "settings": {},
+          "files": 7,
+          "size_kb": 30,
+          "fingerprint": "5c9c1dd68025b742939167d792d50434b4eae3ab114831558dada7ea1959465f",
+          "review": "reviews/systematic-debugging-522986d.md",
+          "approved": "2026-12-27",
+          "accepted_risks": []
+        }
+      ]
+    },
+    {
+      "name": "test-driven-development",
+      "purpose": "Método para escribir la prueba antes que el código",
+      "repository": "https://github.com/obra/superpowers",
+      "status": "available",
+      "activation": "command",
+      "related": [],
+      "not_included": [
+        "writing-skills"
+      ],
+      "notes": [
+        "Manda borrar el código escrito antes de su prueba. Conviene guardar los cambios en Git antes de usarla."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+          "label": "v7.1.0",
+          "path": "skills/test-driven-development",
+          "license": {
+            "id": "MIT",
+            "file": "LICENSE",
+            "added": true
+          },
+          "requires": [],
+          "services": [],
+          "sends": [],
+          "downloads": [],
+          "settings": {},
+          "files": 3,
+          "size_kb": 19,
+          "fingerprint": "45b248ee032c1559ffc623892fe21542e5162a98d359b6f81040076f075efc7c",
+          "review": "reviews/test-driven-development-522986d.md",
+          "approved": "2026-12-27",
+          "accepted_risks": []
+        }
+      ]
+    },
+    {
+      "name": "verification-before-completion",
+      "purpose": "Pide correr la verificación y mostrar su resultado antes de dar algo por terminado",
+      "repository": "https://github.com/obra/superpowers",
+      "status": "available",
+      "activation": "auto",
+      "related": [],
+      "not_included": [],
+      "notes": [],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+          "label": "v7.1.0",
+          "path": "skills/verification-before-completion",
+          "license": {
+            "id": "MIT",
+            "file": "LICENSE",
+            "added": true
+          },
+          "requires": [],
+          "services": [],
+          "sends": [],
+          "downloads": [],
+          "settings": {},
+          "files": 2,
+          "size_kb": 5,
+          "fingerprint": "368350d3eba622b8040459064649ad85340506e753028d38ee3af7017a189458",
+          "review": "reviews/verification-before-completion-522986d.md",
+          "approved": "2026-12-27",
+          "accepted_risks": []
+        }
+      ]
+    }
+  ]
+}

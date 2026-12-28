@@ -46,7 +46,7 @@ Se puede ejecutar desde cualquier carpeta del proyecto. Mensajes en español. Si
 | --- | --- |
 | 0 | Hecho, o todo conforme. Una omitida por duplicado cuenta como conforme |
 | 1 | Hay algo que corregir: una skill modificada, faltante, desactualizada o retirada, una configuración incompleta o un catálogo inválido |
-| 2 | No se pudo completar: red, Git, commit inexistente o huella distinta. No quedó ningún cambio |
+| 2 | No se pudo completar: red, Git, commit inexistente, contenido distinto del declarado, archivos del proyecto que cambiaron mientras se preparaba el cambio, o un comando mal escrito. No quedó ningún cambio |
 | 3 | Falta confirmación. Mostró el plan y no cambió nada |
 
 Con varias skills, cada una se resuelve por separado y el código es el más grave: 2, 1, 3 y 0, en ese orden.
@@ -60,8 +60,9 @@ Con varias skills, cada una se resuelve por separado y el código es el más gra
 3. Busca duplicados e informa qué carpeta de configuración revisó. Si no pudo consultar los plugins, dice "no comprobado".
 4. Muestra peso, licencia, requisitos, servicios, envíos, avisos y relacionadas que faltan. Ofrece sumarlas. Dice qué requisitos no encuentra en la máquina: busca el comando, sin ejecutarlo ni comprobar su versión. Que falte uno no impide instalar.
 5. Pide confirmación.
-6. Descarga en `.claude/third-party-skills/.work/`, comprueba la huella y recién entonces mueve la skill a su carpeta.
-7. Escribe la exclusión de git antes de mover, y la selección al final.
+6. Descarga en `.claude/third-party-skills/.work/`, comprueba huella, peso y cantidad de archivos contra la ficha, y recién entonces mueve la skill a su carpeta.
+7. Antes de escribir vuelve a mirar la selección y la carpeta de cada skill. Si algo cambió desde que se mostró el plan, no toca nada. También vale para `update` y `remove`.
+8. Escribe la exclusión de git antes de mover, y la selección al final.
 
 Si ya existe una carpeta con ese nombre y el script no la instaló, no la toca y lo informa. Tampoco toca una que instaló y tiene cambios locales.
 
@@ -83,9 +84,9 @@ Una skill omitida por duplicado igual se agrega a la selección cuando se pidió
 ### `refresh`
 
 1. Descarga `catalog.json` y `reviews/` de la base: de la rama que nombra `source`, o de la principal si `--from` trae una dirección. Toma solo los análisis que el catálogo cita y comprueba todo con las reglas de `validate`. Si algo no cumple, no cambia nada.
-2. Muestra skills nuevas, versiones nuevas, retiros, cambios de licencia y cualquier otro dato distinto de las fichas. Dice cuáles están en la selección.
+2. Muestra skills nuevas, versiones nuevas, retiros, cambios de licencia y cualquier otro dato distinto de las fichas. Dice cuáles están en la selección. Si solo cambia algo fuera de las fichas, también lo dice.
 3. Avisa si la copia local tiene versiones que la base no tiene, porque se perderían, o si el catálogo de la base es más antiguo.
-4. Pide confirmación y reemplaza solo esos archivos. Borra los análisis que citaba el catálogo anterior y el nuevo no. No toca la selección ni las skills instaladas.
+4. Pide confirmación y reemplaza solo esos archivos. Si el catálogo o un análisis cambió mientras preguntaba, no toca nada. Borra los análisis que citaba el catálogo anterior y el nuevo no, y nunca un archivo fuera de `reviews/`. No toca la selección ni las skills instaladas.
 5. Termina recomendando `verify`.
 
 ## 6. Lo que el script nunca hace
@@ -95,12 +96,23 @@ Una skill omitida por duplicado igual se agrega a la selección cuando se pidió
 - Descargar desde una dirección que no sea la de la ficha o, en `refresh`, la de la base.
 - Buscar otra fuente si la original no responde.
 - Hacer commit, push o cualquier cambio en el historial de git del proyecto.
-- Pedir credenciales. Todos los repositorios son públicos.
+- Pedir o usar credenciales. Todos los repositorios son públicos, y Git corre sin la configuración ni la carpeta personal.
 
 ## 7. Garantías de escritura
 
-- Una interrupción en cualquier punto deja la skill anterior o la nueva, nunca una mezcla. Si el proceso muere sin poder reponerla, la anterior queda en `.work/previous/` y la siguiente escritura la devuelve a su lugar.
-- Los restos de `.work/` se limpian en la siguiente ejecución que pueda escribir.
-- Dos ejecuciones no escriben a la vez: la segunda termina con código 2.
+- Una interrupción en cualquier punto deja la skill anterior o la nueva, nunca una mezcla. Si el proceso muere sin poder reponerla, la anterior queda en `.work/previous/`. La siguiente escritura la devuelve a su lugar y lo informa. Solo repone lo que tiene su manifiesto: lo demás no lo dejó el script.
+- Los restos de `.work/` se limpian en la siguiente ejecución que pueda escribir. La limpieza nunca sigue un enlace, tampoco para cambiar permisos. Si algo no se puede borrar, nombra la carpeta y no escribe.
+- Si alguien borra a mano la carpeta de una skill, la siguiente escritura borra también su manifiesto. Así, una skill propia con ese nombre no pasa por instalada. Un manifiesto que no se puede leer no bloquea: se reemplaza.
+- Cerrar la terminal o pedirle al proceso que termine equivale a Ctrl-C: corta a Git, deshace lo que estaba a medias y termina con código 2. Solo cuenta la primera señal, para que otra no interrumpa la limpieza.
+- Si se cierra la salida, por ejemplo con `| head`, el código sigue siendo el del comando.
+- Dos ejecuciones no escriben a la vez: la segunda termina con código 2. `measure` también cuenta, porque usa `.work/`.
 - Si alguna de esas carpetas es un enlace, no se escribe, aunque apunte dentro del proyecto: limpiar `.work/` a través de él borraría otros archivos.
 - La selección, el catálogo y la exclusión se escriben en un archivo temporal y se reemplazan de una vez.
+
+## 8. Entradas ajenas
+
+El catálogo, los análisis, la selección, los manifiestos y lo descargado son datos que otra persona pudo alterar.
+
+- **Topes.** Solo lee archivos comunes de hasta 1 MB. Una skill tiene a lo más 5.000 archivos, con rutas de hasta 300 caracteres y 32 niveles, y su manifiesto también cabe en 1 MB. Git se corta a los 10 minutos o a los 64 MB, tanto en lo que devuelve como en cada archivo que escribe, junto con los procesos que haya abierto. En todos los casos termina con un mensaje, sin dejar cambios. Por eso `measure` no sirve con un repositorio cuya historia pase de 64 MB.
+- **Nombres.** Un nombre de archivo o de rama va a Git como texto literal, nunca como opción ni como patrón. Los caracteres que podrían alterar la terminal o simular otra línea se muestran escapados.
+- **Qué no protege.** Quien puede cambiar el script o los archivos de configuración del proyecto ya controla lo que se ejecuta. `verify` detecta cambios en las skills, no en el script.

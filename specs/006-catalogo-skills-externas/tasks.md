@@ -144,7 +144,7 @@ Cada alta presenta lo de `contracts/security-review.md` §5, y el dueño aprueba
 
 ## Phase 8: Polish y cierre
 
-- [ ] T052 Revisar `.claude/scripts/third-party-skills.py` con un agente independiente de solo lectura, enfocado en entradas no confiables: catálogo y selección alterados, rutas y nombres hostiles, argumentos que Git pueda tomar como opciones, protocolos distintos de HTTPS y escrituras fuera del proyecto. Cada defecto confirmado se corrige con su prueba
+- [X] T052 Revisar `.claude/scripts/third-party-skills.py` con un agente independiente de solo lectura, enfocado en entradas no confiables: catálogo y selección alterados, rutas y nombres hostiles, argumentos que Git pueda tomar como opciones, protocolos distintos de HTTPS y escrituras fuera del proyecto. Cada defecto confirmado se corrige con su prueba
 - [ ] T053 Correr las secciones 1, 2 y 7 de `specs/006-catalogo-skills-externas/quickstart.md` sobre el estado final, medir de nuevo SC-003 y comparar el repositorio `Skills` con la línea base de T002 (SC-012). Corregir toda desviación
 - [ ] T054 Completar `specs/006-catalogo-skills-externas/evidence.md` con el resultado por criterio SC-001 a SC-016. Dejar `Pendiente` lo no corrido, incluido `refresh` contra `main`, que se prueba después del merge. Actualizar la memoria de continuidad y commitear con `docs: evidencia de validación del catálogo de skills de terceros`
 - [ ] T055 **(dueño)** Pedir confirmación para subir la rama `006-catalogo-skills-externas` y abrir el pull request, con `specs/006-catalogo-skills-externas/evidence.md` como respaldo. El merge es otra confirmación

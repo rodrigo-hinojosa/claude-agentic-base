@@ -185,6 +185,7 @@ El dueño dejó decidido:
 | T046 | Las confirmaciones cubrían el lanzador, no `npx hyperframes@0.10.76` ni `npm run share`, que trae cada video nuevo | Agregar 10 reglas `ask` y 4 `deny` | El contrato declaraba una confirmación que esas formas no pedían. Solo agrega preguntas y se revierte borrando líneas |
 | Todas | El computador se reinició dos veces y cortó la corrida (ver "Interrupciones") | Retomarla donde quedó, con la misma autorización | El dueño pidió seguir. No cambió ninguna decisión |
 | T049 | Copiar la base con `cp` arrastraría configuración local y skills instaladas | El README copia con `git archive`, que solo lleva lo que está en git | Es lo que pedía el diseño (D16), y se probó con una base que tenía skills instaladas |
+| T052 | Cada revisión del script encontró errores en las correcciones de la anterior | Repetirla cuatro veces, las dos últimas solo sobre lo cambiado, hasta que no quedaran defectos altos ni medios | El pull request depende de que no quede ninguno sin corregir |
 | T050 | El ensayo no podía hacer commit: la base pide confirmarlo y nadie iba a responder | El agente informó qué archivos habría que versionar | Saltarse la confirmación habría probado otra cosa |
 
 ### Interrupciones
@@ -308,3 +309,36 @@ Se contrastó la tabla de `contracts/settings-and-coexistence.md` §2 con lo obs
 `refresh` sin opciones falló en el ensayo, con código 2, porque la rama principal publicada todavía no tiene el catálogo. Se prueba después del merge.
 
 Un primer ensayo quedó cortado por un reinicio, sin entregar su lista. Se repitió completo con otro agente. No se volvió a ensayar después de las correcciones: eso lo cubre T050.
+
+## Cierre
+
+### Revisión del script (T052)
+
+Cuatro revisiones con agentes de solo lectura, sin acceso al razonamiento de quien lo escribió. Cada una intentó romper el script con catálogos, repositorios, archivos y señales hostiles. Ninguna logró ejecutar contenido ajeno. Las dos primeras sí alteraron algo fuera del proyecto: un archivo borrado y un cambio de permisos. Las dos últimas no lo consiguieron.
+
+| Fecha | Revisión | Alcance | Defectos | Los más graves |
+| --- | --- | --- | --- | --- |
+| 2026-12-27 | Primera | Todo el script | 13: 1 alto, 5 medios y 7 bajos | Con un catálogo alterado, `refresh` podía borrar cualquier archivo de texto de la persona, dentro o fuera del proyecto. Una skill ajena dejada en `.work/` se instalaba sin preguntar. Se perdían cambios hechos mientras el script preguntaba |
+| 2026-12-27 | Segunda | Todo el script | 12: 1 alto, 4 medios y 7 bajos | Una ruta muy profunda agotaba la memoria. La limpieza cambiaba permisos fuera del proyecto a través de un enlace. Un hallazgo grave podía pasar `validate` |
+| 2026-12-27 | Tercera | Lo cambiado en la segunda | 8, cuatro de ellos causados por las correcciones | Un manifiesto suelto e ilegible impedía instalar |
+| 2026-12-27 | Cuarta | Lo cambiado en la tercera | 6 bajos, tres de ellos causados por las correcciones | Una ruta de casi 1.000 caracteres dejaba un resto que bloqueaba la escritura siguiente |
+
+**Los 39 están corregidos, cada uno con una prueba que falló antes de la corrección.** También se corrigieron dos sospechas que se confirmaron y un caso que ninguna revisión vio: la limpieza quitaba marcas del sistema a los archivos, lo que fallaría en una carpeta de iCloud.
+
+| Fecha | Prueba, con el script final | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-27 | Suite completa en Python 3.9.6 y 3.14 | Pasa | 149 de 149 en ambas. 45 y 54 segundos, con 75 MB de memoria como máximo | Conforme |
+| 2026-12-27 | Quitar e instalar las once desde GitHub, y `verify` | Conformes, sin restos | Código 0 en los tres. Instalarlas tomó 30 segundos. `.work/` queda solo con su archivo de bloqueo | Conforme |
+| 2026-12-27 | `measure` de `webapp-testing` y `hyperframes` | Iguales a su ficha | Misma huella, peso y cantidad de archivos | Conforme |
+
+**Límites que quedan.**
+
+- Las correcciones de la cuarta revisión tienen pruebas, pero nadie más las revisó.
+- `measure` no sirve con un repositorio cuya historia pase de 64 MB. Termina con un mensaje.
+- Si una señal llega en los milisegundos en que se crea el proceso de Git, este podría seguir corriendo hasta su propio tope.
+- Un archivo de otro usuario dentro de `.work/` no se puede borrar. El script lo nombra y no escribe.
+- `validate` lee los hallazgos solo de su tabla. Uno escrito en otra sección no cuenta.
+- Git corre sin la carpeta personal, y eso se probó. No se probó con un archivo real de credenciales, porque un control personal impide leerlo.
+- No se probó en Linux ni en Windows.
+
+**Un permiso denegado.** Claude Code rechazó un comando que escribía esta evidencia y hacía commit a la vez. No se repitió. La causa probable es que el texto nombraba un comando vetado. La evidencia se escribió con la herramienta de edición, y el commit se hizo aparte.

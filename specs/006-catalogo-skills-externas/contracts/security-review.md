@@ -77,6 +77,8 @@ Un hallazgo de SkillSpector no se copia tal cual. Se confirma o se descarta leye
 <Aprobada o excluida, fecha, y motivo de cada riesgo grave aceptado.>
 ```
 
+Hay una sola sección "Hallazgos", con su tabla y nada más, y cada Id es único y con la forma `H1`. `validate` lo exige para comprobar que ningún hallazgo grave quede sin aceptar. No lee las demás secciones: un hallazgo escrito fuera de la tabla no cuenta.
+
 Los archivos van en español. No incluyen rutas locales, nombres de máquina ni datos de la configuración personal.
 
 ## 5. Qué ve el dueño antes de decidir

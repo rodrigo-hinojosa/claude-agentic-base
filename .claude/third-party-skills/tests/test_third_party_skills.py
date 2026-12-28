@@ -13,10 +13,17 @@ import importlib.util
 import io
 import json
 import os
+import random
+import resource
 import shutil
+import signal
+import stat
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+import tracemalloc
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -169,6 +176,15 @@ class Paths(unittest.TestCase):
             with self.subTest(pair), self.assertRaises(tps.Stop):
                 tps.check_paths(pair)
 
+    def test_has_a_limit(self):
+        """Guarda cada carpeta de cada ruta: una muy profunda pediría gigabytes."""
+        long = "a" * 280
+        for name, paths in (("profunda", ["a/" * 40 + "x"]), ("larga", ["a" * 400]),
+                            ("su manifiesto no se podría leer", [f"{n:04}{long}" for n in range(3000)])):
+            with self.subTest(name), self.assertRaises(tps.Stop) as caught:
+                tps.check_paths(paths)
+            self.assertLess(len(str(caught.exception)), 200)
+
 
 class Download(Case):
     def files(self, commit, path="alpha", license_file=None):
@@ -235,6 +251,155 @@ class Download(Case):
         with self.assertRaises(tps.Stop) as caught:
             self.files("0" * 40)
         self.assertIn("no existe o dejó de ser público", str(caught.exception))
+
+    def test_only_reads_what_was_asked(self):
+        """Un árbol que se repite a sí mismo se expande a millones de rutas con pocos objetos."""
+        def tree(*entries):
+            return self.origin.git("mktree", data="".join(f"{kind} {oid}\t{name}\n" for kind, oid, name in entries).encode())
+
+        blob = self.origin.git("hash-object", "-w", "--stdin", data=b"x")
+        level = tree(*(("100644 blob", blob, f"f{n}") for n in range(10)))
+        for _ in range(3):
+            level = tree(*(("040000 tree", level, f"d{n}") for n in range(10)))
+        commit = self.origin.git("commit-tree", "-m", "x", tree(
+            ("040000 tree", tree(("100644 blob", blob, "SKILL.md")), "alpha"), ("040000 tree", level, "otra")))
+        self.origin.git("update-ref", "refs/heads/main", commit)
+        self.patch("OUTPUT_LIMIT", 50_000)
+        self.assertEqual(list(self.files(commit)), ["SKILL.md"])
+        with self.assertRaises(tps.Stop) as caught:
+            self.files(commit, "otra")
+        self.assertIn("Git se cortó: devolvió más de", str(caught.exception))
+
+    def test_a_short_answer_over_the_limit_is_not_cut(self):
+        self.patch("OUTPUT_LIMIT", 5)
+        with self.assertRaises(tps.Stop) as caught:
+            tps.git(self.temporary, "version")
+        self.assertIn("Git se cortó: devolvió más de", str(caught.exception))
+
+    def test_git_does_not_see_the_personal_folder(self):
+        """Ahí puede haber credenciales que Git enviaría sin avisar."""
+        program = self.temporary / "own" / "git"
+        program.parent.mkdir()
+        program.write_text('#!/bin/sh\nprintf %s "$HOME"\n')
+        program.chmod(0o755)
+        with mock.patch.dict(os.environ, {"PATH": f"{program.parent}{os.pathsep}{os.environ['PATH']}"}):
+            self.assertEqual(tps.git(self.temporary, "status"), os.devnull.encode())
+
+    def replace_git(self, script):
+        """Pone otro programa en el lugar de Git. Devuelve el entorno que lo encuentra."""
+        program = self.temporary / "other" / "git"
+        program.parent.mkdir()
+        program.write_text(f"#!/bin/sh\n{script}\n")
+        program.chmod(0o755)
+        return {"PATH": f"{program.parent}{os.pathsep}{os.environ['PATH']}"}
+
+    def test_git_has_a_time_limit(self):
+        self.patch("TIME_LIMIT", 0.2)
+        with mock.patch.dict(os.environ, self.replace_git("exec sleep 20")):
+            with self.assertRaises(tps.Stop) as caught:
+                tps.git(self.temporary, "status")
+        self.assertIn("Git se cortó: tardó más de", str(caught.exception))
+
+    def test_git_cannot_fill_the_disk(self):
+        self.patch("OUTPUT_LIMIT", 50_000)
+        with mock.patch.dict(os.environ, self.replace_git(self.FILL)):
+            with self.assertRaises(tps.Stop) as caught:
+                tps.git(self.temporary, "status")
+        self.assertIn("Git se cortó: un archivo pasó de 48 KB", str(caught.exception))
+        self.assertLessEqual((self.temporary / "big").stat().st_size, 50_000)
+
+    def test_a_cut_inside_git_is_explained_too(self):
+        """El tope puede alcanzar a un programa que abrió Git, y entonces Git termina con un error propio."""
+        noise = random.Random(1)
+        commit = self.origin.commit({f"alpha/{n}": "".join(noise.choices("abcdefghijklmnop0123456789", k=60_000))
+                                     for n in range(6)})
+        self.patch("OUTPUT_LIMIT", 100_000)
+        with self.assertRaises(tps.Stop) as caught:
+            self.files(commit)
+        self.assertIn("Git se cortó: un archivo pasó de 97 KB", str(caught.exception))
+
+    def test_a_skill_has_a_limit_of_files(self):
+        commit = self.origin.commit({f"alpha/{n}": "x" for n in range(5)})
+        self.patch("FILE_LIMIT", 4)
+        with self.assertRaises(tps.Stop) as caught:
+            self.files(commit)
+        self.assertIn("más de 4 archivos", str(caught.exception))
+
+    def test_an_interruption_never_leaves_git_running(self):
+        real, started = subprocess.Popen, []
+
+        def popen(*args, **options):
+            started.append(real(*args, **options))
+            return started[-1]
+
+        with mock.patch.dict(os.environ, self.replace_git("exec sleep 20")), \
+                mock.patch.object(subprocess, "Popen", popen), \
+                mock.patch.object(threading.Timer, "start", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                tps.git(self.temporary, "status")
+        running = started[0].poll() is None
+        started[0].kill()
+        started[0].wait()
+        self.assertFalse(running)
+
+    def own_script(self):
+        """Una copia del script en el proyecto, para ejecutarla como otro proceso."""
+        script = self.project / ".claude/scripts/third-party-skills.py"
+        script.parent.mkdir()
+        shutil.copy(SCRIPT, script)
+        return str(script)
+
+    FILL = "printf '%200000s' x > big || exit 1"
+
+    def test_a_lower_limit_of_the_system_is_respected(self):
+        result = subprocess.run([sys.executable, self.own_script(), "measure", REPOSITORY, "a" * 40],
+                                env={**os.environ, **self.replace_git(self.FILL)}, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT,
+                                preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (102_400, 102_400)))
+        self.assertEqual(result.returncode, 2, result.stdout.decode())
+        self.assertIn("Git se cortó: un archivo pasó de 100 KB", result.stdout.decode())
+
+    def test_reading_does_not_need_modules_of_the_system(self):
+        with mock.patch.dict(sys.modules, {"resource": None, "fcntl": None}):
+            spec.loader.exec_module(importlib.util.module_from_spec(spec))
+
+    def test_only_the_first_signal_counts(self):
+        """zsh envía dos al cerrar la terminal: la segunda cortaría la limpieza."""
+        numbers = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+        for number in numbers:
+            self.addCleanup(signal.signal, number, signal.getsignal(number))
+        tps.stop_once_on_signals()
+        with self.assertRaises(KeyboardInterrupt):
+            signal.raise_signal(signal.SIGHUP)
+        for number in numbers:
+            signal.raise_signal(number)
+
+    def test_closing_the_terminal_stops_git_too(self):
+        script = self.own_script()
+        note = self.temporary / "pid"
+        env = {**os.environ, **self.replace_git(f'echo $$ > "{note}.new"; mv "{note}.new" "{note}"; exec sleep 20')}
+        for numbers in ((signal.SIGTERM, signal.SIGTERM), (signal.SIGHUP, signal.SIGHUP),
+                        (signal.SIGHUP, signal.SIGTERM), (signal.SIGINT, signal.SIGTERM)):
+            with self.subTest([number.name for number in numbers]):
+                with contextlib.suppress(FileNotFoundError):
+                    note.unlink()
+                process = subprocess.Popen([sys.executable, script, "measure", REPOSITORY, "a" * 40], env=env,
+                                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+                limit = time.monotonic() + 10
+                while not note.exists() and time.monotonic() < limit:
+                    time.sleep(0.02)
+                child = int(note.read_text())
+                # Detenido, las dos lo encuentran a la vez al continuar.
+                for number in (signal.SIGSTOP, *numbers, signal.SIGCONT):
+                    process.send_signal(number)
+                output = process.communicate(timeout=10)[0].decode()
+                time.sleep(0.1)
+                alive = subprocess.run(["ps", "-p", str(child)], stdout=subprocess.DEVNULL).returncode == 0
+                if alive:
+                    os.kill(child, signal.SIGKILL)
+                self.assertFalse(alive, "Git sigue corriendo")
+                self.assertEqual(process.returncode, 2, output)
+                self.assertEqual(output, "Interrumpido. Lo que estaba a medias quedó como antes.\n")
 
     def test_only_https(self):
         commit = self.origin.commit({"alpha/SKILL.md": SKILL})
@@ -314,6 +479,31 @@ class Measure(Case):
         self.expect(0, "measure", REPOSITORY, commit, "--path", "alpha",
                     text=("docs/claude.md", ".claude/settings.json"))
 
+    def test_what_the_origin_names_cannot_alter_the_terminal(self):
+        commit = self.origin.commit({"alpha/SKILL.md": "---\nname: alpha\x1b[8m\n---\n"})
+        self.origin.git("tag", "v1\u009b8m\u202e", commit)
+        output = self.expect(0, "measure", REPOSITORY, commit, "--path", "alpha", text="Origen: ")
+        self.assertTrue(output.replace("\n", "").isprintable(), repr(output))
+
+    def test_a_tag_cannot_vouch_for_another_commit(self):
+        """Python corta líneas en caracteres que Git admite en el nombre de una etiqueta."""
+        self.origin.git("checkout", "-q", "-b", "fork")
+        foreign = self.origin.commit({"alpha/SKILL.md": SKILL + "ajena"})
+        self.origin.git("update-ref", "refs/pull/1/head", foreign)
+        self.origin.git("checkout", "-q", "main")
+        self.origin.git("branch", "-q", "-D", "fork")
+        self.origin.git("tag", f"x\u2028{foreign}", self.commit)
+        self.expect(2, "measure", REPOSITORY, foreign, "--path", "alpha", text="fork")
+        with open(self.origin.folder / ".git/packed-refs", "ab") as file:
+            file.write(self.commit.encode() + b" refs/tags/v\xff\n")
+        self.expect(0, *self.args, text="Origen: etiqueta")
+
+    def test_waits_for_its_turn(self):
+        """Una instalación simultánea borraría su carpeta temporal."""
+        with tps.exclusive():
+            self.expect(2, *self.args, text="otra ejecución")
+        self.expect(0, *self.args)
+
     def test_options_cannot_be_abbreviated(self):
         self.expect(2, "measure", REPOSITORY, self.commit, "--pa", "alpha")
 
@@ -334,6 +524,33 @@ class Scan(Case):
         (folder / "enlace").symlink_to(self.temporary)
         self.assertEqual(set(tps.scan(folder)) - set(clean), {"enlace"})
         self.assertNotIn(tps.scan(folder)["enlace"][0], ("644", "755"))
+
+
+    def test_sees_every_permission_and_strange_name(self):
+        folder = self.temporary / "folder"
+        folder.mkdir()
+        tps.write_files({"SKILL.md": ("644", b"a")}, folder)
+        clean = tps.scan(folder)
+        for mode in (0o664, 0o646, 0o4644, 0o2644, 0o1644):
+            with self.subTest(oct(mode)):
+                (folder / "SKILL.md").chmod(mode)
+                if stat.S_IMODE((folder / "SKILL.md").stat().st_mode) != mode:
+                    self.skipTest("el sistema no admite ese permiso en esta carpeta")
+                self.assertNotEqual(tps.scan(folder), clean)
+        (folder / "SKILL.md").chmod(0o644)
+        (folder / "vacía").mkdir()
+        self.assertNotEqual(tps.scan(folder), clean)
+
+    def test_a_big_file_does_not_fill_the_memory(self):
+        folder = self.temporary / "folder"
+        folder.mkdir()
+        with open(folder / "big", "wb") as file:
+            file.truncate(16 * 1024 * 1024)
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        found = tps.scan(folder)
+        self.assertLess(tracemalloc.get_traced_memory()[1], 4 * 1024 * 1024)
+        self.assertEqual(found["big"][1], hashlib.sha256(bytes(16 * 1024 * 1024)).hexdigest())
 
 
 class Catalogued(Case):
@@ -428,6 +645,18 @@ class Validate(Catalogued):
             ("9 rango", lambda c: beta(c)["versions"][0]["downloads"][0].update(version="^1.2.0"), "1.2.0"),
             ("9 comodín", lambda c: beta(c)["versions"][0]["downloads"][0].update(version="1.2.x"), "1.2.x"),
             ("9 rango de npm", lambda c: beta(c)["versions"][0]["downloads"][0].update(version="1.2"), "npm"),
+            ("9 npm con otro nombre", lambda c: beta(c)["versions"][0]["downloads"][0].update(
+                {"from": "Registro NPM ", "version": "1.2"}), "npm"),
+            ("9 rango en otro registro", lambda c: beta(c)["versions"][0]["downloads"][0].update(
+                {"from": "registry.yarnpkg.com", "version": "1.2"}), "rango"),
+            ("9 parte vacía", lambda c: beta(c)["versions"][0]["downloads"][0].update(version="1.2.3-a..b"), "version"),
+            ("9 parte sin texto", lambda c: beta(c)["versions"][0]["downloads"][0].update(version="1.2.3-."), "version"),
+            ("9 dígitos de otro alfabeto",
+             lambda c: beta(c)["versions"][0]["downloads"][0].update(version="١.٢.٣"), "version"),
+            ("disponible con motivo de exclusión",
+             lambda c: alpha(c).update(excluded={"review": "selection.json"}), "excluded"),
+            ("ruta que no se puede escribir", lambda c: first(c).update(path="\ud800/alpha"), "Ruta"),
+            ("fecha sin guiones", lambda c: first(c).update(approved="20261227"), "approved"),
             ("disponible sin versiones", lambda c: alpha(c).update(versions=[]), "no tiene versiones"),
             ("ajuste con caracteres de control", lambda c: beta(c)["versions"][0].update(settings={"X": "1\x1b[2K"}),
              "ajuste"),
@@ -446,6 +675,103 @@ class Validate(Catalogued):
                 change(catalog)
                 self.save(catalog)
                 self.expect(1, "validate", text=text)
+
+    def test_every_finding_of_a_review_counts(self):
+        """Lo que una persona lee como grave en el análisis no puede pasar inadvertido."""
+        self.save()
+        path = self.state / f"reviews/alpha-{self.ALPHA[:7]}.md"
+        original = path.read_text()
+        row, title = "| H1 | Media | `x` | Algo | Control |\n", "## Hallazgos\n"
+        for name, before, after, text in (
+            ("Id repetido", row, "| H1 | Grave | x |\n| H1 | Baja | x |\n", "H1"),
+            ("espacio antes de la fila", row, " | H1 | Grave | x |\n", "H1"),
+            ("sin barra inicial", row, "H1 | Grave | x\n", "H1"),
+            ("Id sin texto", row, "| - | Grave | x |\n", "Id"),
+            ("Id vacío", row, "| | Grave | x |\n", "Id"),
+            ("Id del encabezado", row, "| Id | Grave | x |\n", "Id"),
+            ("título con espacio al final", title + "\n", "## Hallazgos \n\n| H2 | Grave | x |\n", "H2"),
+            ("sin sección", title, "## Hallazgos encontrados\n", "Hallazgos"),
+            ("dos secciones", "## Qué no", "## Hallazgos\n\n| H2 | Grave | x |\n\n## Qué no", "Hallazgos"),
+            ("otra de menor nivel", "## Qué no", "### Hallazgos\n\n| H2 | Grave | x |\n\n## Qué no", "Hallazgos"),
+            ("otra con dos puntos", "## Qué no", "## Fin\n\n## Hallazgos:\n\n| H2 | Grave |\n\n## Qué no", "Hallazgos"),
+            ("otra con más texto", "## Qué no", "## Más hallazgos\n\n| H2 | Grave |\n\n## Qué no", "Hallazgos"),
+            ("otra en HTML", "## Qué no", "## Fin\n\n<h2>Hallazgos</h2>\n\n| H2 | Grave |\n\n## Qué no", "Hallazgos"),
+            ("otra subrayada con más texto", "## Qué no",
+             "## Fin\n\nHallazgos graves\n===\n\n| H2 | Grave |\n\n## Qué no", "Hallazgos graves"),
+            ("otra subrayada", "## Qué no", "## Fin\n\nHallazgos\n---\n\n| H2 | Grave |\n\n## Qué no", "Hallazgos"),
+            ("otra en negrita y subrayada", "## Qué no", "**Hallazgos**\n---\n\n| H2 | Grave |\n\n## Qué no", "Hallazgos"),
+            ("otra tras una línea divisoria", "# Análisis", "---\nHallazgos\n---\n\n| H2 | Grave |\n\n# Análisis",
+             "Hallazgos"),
+            ("tras un bloque de código", row, row + "\n```\n# instalar\n```\n\n| H2 | Grave | x |\n", "Hallazgos"),
+            ("tras un separador de línea", row, row + "\nNota\u2028## Detalle\n\n| H2 | Grave | x |\n", "Hallazgos"),
+            ("tras un salto de página", row, row + "\nNota\f# Detalle\n\n| H2 | Grave | x |\n", "Hallazgos"),
+            ("tras un comentario", row, row + "\n<!--\n## Fin\n-->\n\n| H2 | Grave | x |\n", "Hallazgos"),
+            ("en una lista", row, row + "\n- **H2** (Grave): algo\n", "Hallazgos"),
+            ("en una tabla HTML", row, row + "\n<table><tr><td>H2</td><td>Grave</td></tr></table>\n", "Hallazgos"),
+        ):
+            with self.subTest(name):
+                self.assertIn(before, original)
+                path.write_text(original.replace(before, after))
+                self.expect(1, "validate", text=text)
+        for name, content in (
+            ("en el texto", original + "\nEl resto de los\nhallazgos.\n\n### Detalle del hallazgo H1\n\nTexto.\n"),
+            ("lista y línea divisoria", original + "\n- Sin otros hallazgos\n---\n\n1. Sin hallazgos\n---\n"),
+            ("tabla y línea divisoria", original + "\n| A | B |\n| --- | --- |\n| x | Sin hallazgos |\n---\n"),
+            ("encabezado YAML", "---\nautor: base\ntitle: Hallazgos de alpha\n---\n" + original),
+        ):
+            with self.subTest(name):
+                path.write_text(content)
+                self.expect(0, "validate")
+
+    def test_two_numbers_are_exact_in_some_origins(self):
+        download = self.catalog["skills"][1]["versions"][0]["downloads"][0]
+        for origin, version in (("PyPI", "2.31"), ("files.pythonhosted.org", "2.31"), ("GitHub, releases", "7.1")):
+            with self.subTest(origin):
+                download.update({"from": origin, "version": version})
+                self.save()
+                self.expect(0, "validate")
+
+    def test_names_cannot_alter_the_terminal(self):
+        hide = "\x1b[2K\rConforme: 3 skills\n\x1b[8m"
+        for name, change in (
+            ("nombre", lambda c: c["skills"][0].update(name=hide)),
+            ("carpeta", lambda c: c["skills"][0]["versions"][0].update(path=hide)),
+            ("hallazgo", lambda c: self.review("alpha", self.ALPHA, [("H1\x1b[8m", "Otra")])),
+        ):
+            with self.subTest(name):
+                catalog = copy.deepcopy(self.catalog)
+                change(catalog)
+                self.save(catalog)
+                output = self.expect(1, "validate")
+                self.assertTrue(output.replace("\n", "").isprintable(), repr(output))
+                self.assertNotIn("Conforme: 3 skills", output.splitlines())
+        self.review("alpha", self.ALPHA)
+        for file in ("third-party-skills/catalog.json", "settings.json"):
+            with self.subTest(file):
+                self.save()
+                (self.project / ".claude" / file).write_text("{%s: 1, %s: 2}" % ((json.dumps(hide),) * 2))
+                output = self.expect(1, "validate", text="repetida")
+                self.assertTrue(output.replace("\n", "").isprintable(), repr(output))
+                self.assertNotIn("Conforme: 3 skills", output.splitlines())
+
+    def test_reading_has_a_limit(self):
+        for file in ("third-party-skills/catalog.json", "settings.json"):
+            path = self.project / ".claude" / file
+            for text, create in (("no es un archivo común", lambda: path.symlink_to(os.devnull)),
+                                 ("pesa más de 1 MB", lambda: path.write_text(" " * (1024 * 1024 + 1)))):
+                with self.subTest(file=file, text=text):
+                    self.save()
+                    path.unlink()
+                    create()
+                    self.expect(1, "validate", text=(path.name, text))
+                    path.unlink()
+        self.catalog["otros"] = {f"k{n}": 0 for n in range(60_000)}
+        self.save()
+        review = self.state / f"reviews/alpha-{self.ALPHA[:7]}.md"
+        review.write_text(review.read_text() + "\n" + "#" * 900_000 + "\n" + "_" * 90_000 + "\n")
+        start = time.monotonic()
+        self.expect(0, "validate")
+        self.assertLess(time.monotonic() - start, 3)
 
     def test_rule_10_settings(self):
         for name, settings, text in (
@@ -622,6 +948,19 @@ class Project(Catalogued):
         output = self.expect(code, *args, text=text)
         self.assertEqual(self.snapshot(), before)
         return output
+
+
+    def while_asking(self, action, code, *args, text=()):
+        """La acción ocurre mientras el plan espera la respuesta en una terminal."""
+        terminal = io.StringIO()
+        terminal.isatty = lambda: True
+
+        def answer(_):
+            action()
+            return "s"
+
+        with mock.patch("sys.stdin", terminal), mock.patch("builtins.input", answer):
+            return self.expect(code, *args, text=text)
 
 
 class Show(Project):
@@ -842,6 +1181,99 @@ class Install(Project):
         self.selection({"alpha": self.old})
         self.expect(0, "install", text="ya está instalada, v1")
 
+    def test_only_restores_what_it_installed(self):
+        """Una copia del proyecto podría traer una carpeta de trabajo ajena."""
+        previous = self.state / ".work/previous"
+        for name in ("omega", "alpha", "-x", "alpha\x1b[8m"):
+            (previous / name).mkdir(parents=True)
+            (previous / name / "SKILL.md").write_text("ajena")
+        self.unchanged(0, "install", text="no tiene skills elegidas")
+        self.assertFalse(previous.exists())
+
+    def test_tells_what_it_restores(self):
+        self.expect(0, "install", "alpha", "--yes")
+        kept = self.state / ".work/previous/alpha"
+        kept.parent.mkdir(parents=True)
+        self.installed("alpha").rename(kept)
+        shutil.rmtree(self.project / ".claude/skills")
+        self.expect(0, "install", text=("alpha: se repuso", "ya está instalada"))
+
+    def test_what_changes_while_asking_is_not_lost(self):
+        own = self.installed("alpha")
+        self.while_asking(lambda: (own.mkdir(parents=True), (own / "SKILL.md").write_text("propia")),
+                          2, "install", "alpha", text="cambió")
+        self.assertEqual((own / "SKILL.md").read_text(), "propia")
+        self.assertIsNone(self.selection())
+        shutil.rmtree(own)
+        self.while_asking(lambda: self.selection({"beta": self.new}), 2, "install", "alpha", text="selection.json")
+        self.assertEqual(self.selection(), {"beta": self.new})
+
+    def test_the_declared_size_is_checked(self):
+        for changes in ({"files": 1}, {"size_kb": 900}):
+            with self.subTest(changes):
+                catalog = copy.deepcopy(self.catalog)
+                catalog["skills"][0]["versions"][0].update(changes)
+                self.save(catalog)
+                self.unchanged(2, "install", "alpha", "--yes", text="no coincide")
+
+    def test_a_strange_lock_does_not_wait_forever(self):
+        (self.state / ".work").mkdir(exist_ok=True)
+        os.mkfifo(self.state / ".work/lock")
+        self.unchanged(2, "install", "alpha", "--yes", text="no es un archivo común")
+
+    def test_cleans_leftovers_without_permission(self):
+        rest = self.state / ".work/resto"
+        (rest / "ro").mkdir(parents=True)
+        (rest / "ro/x").write_text("x")
+        (rest / "ro").chmod(0o555)
+        rest.chmod(0o555)
+        self.expect(0, "install", "alpha", "--yes")
+        self.assertEqual([path.name for path in (self.state / ".work").iterdir()], ["lock"])
+
+    def test_a_leftover_that_cannot_be_deleted_is_named(self):
+        self.patch("discard", mock.Mock(side_effect=PermissionError(1, "Operation not permitted", "x")))
+        for name in ("resto", "mal\x1b[2K\rConforme: 3 skills"):
+            with self.subTest(name):
+                (self.state / ".work" / name).mkdir(parents=True)
+                self.unchanged(2, "install", "alpha", "--yes", text=".work/" + repr(name)[1:-1])
+                (self.state / ".work" / name).rmdir()
+
+    def test_a_strange_orphan_record_does_not_block(self):
+        self.expect(0, "install", "beta", "--yes")
+        record = self.state / "installed/omega.manifest"
+        for name, create in (("binario", lambda: record.write_bytes(b"\xff\xfe")),
+                             ("enlace", lambda: record.symlink_to(self.temporary)),
+                             ("carpeta", record.mkdir),
+                             ("grande", lambda: record.write_text(" " * (1024 * 1024 + 1)))):
+            with self.subTest(name):
+                create()
+                self.expect(0, "install", "alpha", "--yes")
+                self.assertFalse(os.path.lexists(record))
+                self.expect(0, "remove", "alpha", "--yes")
+
+    def test_an_unreadable_record_is_replaced(self):
+        record = self.state / "installed/alpha.manifest"
+        for name, create in (("binario", lambda: record.write_bytes(b"\xff\xfe")),
+                             ("enlace", lambda: record.symlink_to(self.temporary)),
+                             ("carpeta", record.mkdir),
+                             ("grande", lambda: record.write_text(" " * (1024 * 1024 + 1)))):
+            with self.subTest(name):
+                record.parent.mkdir(exist_ok=True)
+                create()
+                self.expect(0, "install", "alpha", "--yes")
+                self.expect(0, "verify")
+                self.expect(0, "remove", "alpha", "--yes")
+
+    def test_an_interruption_puts_back_an_unreadable_record(self):
+        self.remember_downloads()
+
+        def damaged():
+            self.reset({"alpha": self.old})
+            self.expect(0, "install", "--yes")
+            (self.state / "installed/alpha.manifest").write_bytes(b"\xff\xfe")
+
+        self.assertGreaterEqual(self.interrupt("update", "alpha", "--yes", prepare=damaged), 6)
+
     def test_two_runs_at_once(self):
         (self.state / ".work").mkdir(exist_ok=True)
         with open(self.state / ".work/lock", "w") as lock:
@@ -896,6 +1328,18 @@ class Install(Project):
         ignore.write_text(ignore.read_text().replace("# fin: skills de terceros\n", ""))
         shutil.rmtree(self.installed("alpha"))
         self.unchanged(1, "install", "--yes", text=".gitignore")
+
+    def test_exclusion_never_hides_an_own_skill(self):
+        self.selection({"alpha": self.new, "beta": self.new})
+        self.installed("beta").mkdir(parents=True)
+        (self.installed("beta") / "SKILL.md").write_text("propia")
+        self.expect(0, "install", "alpha", "--yes")
+        lines = (self.project / ".claude/skills/.gitignore").read_text().splitlines()
+        self.assertIn("/alpha/", lines)
+        self.assertNotIn("/beta/", lines)
+        shutil.rmtree(self.installed("beta"))
+        self.expect(0, "remove", "alpha", "--yes")
+        self.assertIn("/beta/", (self.project / ".claude/skills/.gitignore").read_text().splitlines())
 
     def test_rejects_a_strange_selection(self):
         for reason, content in {
@@ -1057,6 +1501,34 @@ class Verify(Project):
         record.write_text("basura\n")
         self.unchanged(1, "verify", text="alpha: modificada")
 
+    def test_a_name_cannot_fake_the_fingerprint(self):
+        """El nombre de un archivo podría imitar la línea de otro en el manifiesto."""
+        alpha = self.installed("alpha")
+        lines = tps.manifest(tps.scan(alpha)).splitlines()
+        first, second = (line.split(" ", 2) for line in lines[:2])
+        content = (alpha / first[2]).read_bytes()
+        (alpha / first[2]).unlink()
+        (alpha / second[2]).unlink()
+        fake = f"{first[2]}\n{second[0]} {second[1]} {second[2]}"
+        (alpha / fake).parent.mkdir(parents=True, exist_ok=True)
+        (alpha / fake).write_bytes(content)
+        self.unchanged(1, "verify", text="alpha: modificada")
+
+    def test_unreadable_record(self):
+        record = "a\n"
+        self.catalog["skills"][0]["versions"][0]["fingerprint"] = sha(record)
+        self.review("alpha", self.new, fingerprint=sha(record))
+        self.save()
+        (self.state / "installed/alpha.manifest").write_text(record)
+        self.unchanged(1, "verify", text=("alpha: modificada", "no se puede decir qué archivos"))
+
+    def test_a_record_cannot_alter_the_terminal(self):
+        name = "\x1b[8m"
+        (self.state / f"installed/{name}.manifest").write_text("x")
+        self.installed(name).mkdir()
+        output = self.unchanged(1, "verify", text="fuera de la selección")
+        self.assertTrue(output.replace("\n", "").isprintable(), repr(output))
+
     def test_folder_replaced_by_a_link(self):
         self.installed("alpha").rename(self.temporary / "copia")
         self.installed("alpha").symlink_to(self.temporary / "copia")
@@ -1146,6 +1618,16 @@ class Update(Project):
         self.assertEqual(self.fingerprint("beta"), before)
         self.expect(0, "verify")
         self.unchanged(0, "update", text="vigente")
+
+    def test_what_changes_while_asking_is_not_lost(self):
+        note = self.installed("alpha") / "notas.md"
+        for command in ("update", "remove"):
+            with self.subTest(command):
+                self.while_asking(lambda: note.write_text("mías"), 2, command, "alpha", text="cambió")
+                self.assertEqual(note.read_text(), "mías")
+                self.assertEqual(self.selection(), {"alpha": self.old, "beta": self.new})
+                note.unlink()
+                self.expect(1, "verify", text="alpha: desactualizada")
 
     def test_shows_what_changes(self):
         new = self.catalog["skills"][0]["versions"][0]
@@ -1277,6 +1759,105 @@ class Remove(Project):
         self.unchanged(1, "remove", "alpha", "--yes", text="--discard-changes")
         self.expect(0, "remove", "alpha", "--yes", "--discard-changes")
         self.assertFalse(self.installed("alpha").exists())
+
+    def test_cleaning_never_changes_permissions_elsewhere(self):
+        """La limpieza de Python da permisos a la carpeta que estorba, y sigue los enlaces."""
+        outside = self.temporary / "ajena"
+        outside.mkdir(mode=0o755)
+        outside.chmod(0o755)
+        self.expect(0, "install", "alpha", "--yes")
+        locked = self.installed("alpha") / "ro"
+        locked.mkdir()
+        (locked / "enlace").symlink_to(outside)
+        locked.chmod(0o555)
+        self.expect(0, "remove", "alpha", "--yes", "--discard-changes")
+        self.assertEqual(stat.S_IMODE(outside.stat().st_mode), 0o755)
+        self.assertEqual([path.name for path in (self.state / ".work").iterdir()], ["lock"])
+
+    def test_a_very_long_path_leaves_nothing_behind(self):
+        """La ruta completa pasa del máximo del sistema recién al mover la skill a la carpeta de trabajo."""
+        self.expect(0, "install", "alpha", "--yes")
+        length = os.pathconf("/", "PC_PATH_MAX") - 31
+        folder = str(self.installed("alpha"))
+        while len(folder) + 261 < length:
+            folder += "/" + "d" * 200
+            os.mkdir(folder)
+        with open(f"{folder}/{'f' * (length - len(folder) - 1)}", "w") as file:
+            file.write("x")
+        self.expect(0, "remove", "alpha", "--yes", "--discard-changes")
+        self.assertEqual([path.name for path in (self.state / ".work").iterdir()], ["lock"])
+
+    def test_closing_the_terminal_at_the_question(self):
+        self.expect(0, "install", "alpha", "--yes")
+        script = self.project / ".claude/scripts/third-party-skills.py"
+        script.parent.mkdir()
+        shutil.copy(SCRIPT, script)
+        terminal, own = os.openpty()
+        process = subprocess.Popen([sys.executable, str(script), "remove", "alpha"], stdin=own, stdout=own,
+                                   stderr=own, start_new_session=True)
+        os.close(own)
+        shown = b""
+        while "¿".encode() not in shown:
+            shown += os.read(terminal, 4096)
+        process.send_signal(signal.SIGHUP)
+        os.close(terminal)
+        self.assertEqual(process.wait(timeout=10), 2)
+        self.assertTrue(self.installed("alpha").exists())
+
+    def test_a_closed_output_does_not_change_the_result(self):
+        """Como al usar `| head`: el código 2 diría que no quedó ningún cambio."""
+        self.expect(0, "install", "alpha", "--yes")
+        script = self.project / ".claude/scripts/third-party-skills.py"
+        script.parent.mkdir()
+        shutil.copy(SCRIPT, script)
+        reader, output = os.pipe()
+        os.close(reader)
+        result = subprocess.run([sys.executable, str(script), "remove", "alpha", "--yes"], stdout=output,
+                                stderr=subprocess.PIPE)
+        os.close(output)
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""))
+        self.assertFalse(self.installed("alpha").exists())
+
+    @unittest.skipUnless(hasattr(os, "chflags"), "solo macOS y BSD bloquean archivos así")
+    def test_cleaning_only_removes_the_lock(self):
+        """Las otras marcas pueden ser del sistema, como las de iCloud, y quitarlas daría un error."""
+        rest = self.state / ".work/resto"
+        rest.mkdir(parents=True)
+        (rest / "oculto").write_text("x")
+        os.chflags(rest / "oculto", stat.UF_HIDDEN)
+        (rest / "bloqueado").write_text("x")
+        os.chflags(rest / "bloqueado", stat.UF_HIDDEN | stat.UF_IMMUTABLE)
+        os.chflags(rest, stat.UF_IMMUTABLE)
+        change, seen = os.chflags, []
+
+        def record(target, flags, **options):
+            seen.append((os.path.basename(target), flags))
+            return change(target, flags, **options)
+
+        with mock.patch.object(os, "chflags", record):
+            self.expect(0, "install", "alpha", "--yes")
+        self.assertEqual(sorted(seen), [("bloqueado", stat.UF_HIDDEN), ("resto", 0)])
+        self.assertFalse(rest.exists())
+
+    @unittest.skipUnless(hasattr(os, "chflags"), "solo macOS y BSD bloquean archivos así")
+    def test_a_locked_file_leaves_nothing_behind(self):
+        """La casilla «Bloqueado» de Finder impide borrar el archivo."""
+        self.expect(0, "install", "alpha", "--yes")
+        os.chflags(self.installed("alpha") / "SKILL.md", stat.UF_IMMUTABLE)
+        self.expect(0, "remove", "alpha", "--yes")
+        self.assertEqual([path.name for path in (self.state / ".work").iterdir()], ["lock"])
+        self.expect(0, "install", "alpha", "--yes")
+
+    def test_a_deleted_copy_does_not_claim_an_own_skill(self):
+        self.expect(0, "install", "alpha", "--yes")
+        shutil.rmtree(self.installed("alpha"))
+        self.expect(0, "install", "beta", "--yes")
+        self.installed("alpha").mkdir()
+        (self.installed("alpha") / "SKILL.md").write_text("propia")
+        self.run_script("update", "--yes", "--discard-changes")
+        self.expect(0, "remove", "alpha", "--yes", "--discard-changes", text="no se toca")
+        self.assertEqual((self.installed("alpha") / "SKILL.md").read_text(), "propia")
+        self.assertNotIn("/alpha/", (self.project / ".claude/skills/.gitignore").read_text())
 
     def test_own_skill_stays(self):
         self.selection({"alpha": self.new})
@@ -1416,6 +1997,11 @@ class Refresh(Project):
             "https://github.com/otra/base", "https://github.com/otra/skills", "Aviso nuevo", "Huella",
             "Se usa: solo con /alpha → con /alpha o sola"))
 
+    def test_a_change_is_never_silent(self):
+        self.incoming["otros"] = {"x": 1}
+        self.publish()
+        self.unchanged(3, "refresh", "--from", self.base, text="datos menores del catálogo")
+
     def test_rejects_an_invalid_base(self):
         self.unchanged(2, "refresh", "--from", self.temporary / "no-existe", "--yes")
         self.unchanged(2, "refresh", "--from", "https://skills.sh/acme/base", "--yes")
@@ -1430,6 +2016,42 @@ class Refresh(Project):
                 change(self.incoming)
                 self.publish()
                 self.unchanged(1, "refresh", "--from", self.base, "--yes", text=text)
+
+    def test_never_touches_other_files(self):
+        """Una ficha disponible con `excluded` podía nombrar cualquier archivo para borrarlo o reescribirlo."""
+        outside = self.temporary / "ajeno.md"
+        outside.write_text("mío")
+        good, bad = copy.deepcopy(self.catalog), copy.deepcopy(self.catalog)
+        for target in ("selection.json", "../settings.json", str(outside)):
+            bad["skills"][0]["excluded"] = {"review": target}
+            for name, local, incoming in (("en la base", good, bad), ("en el proyecto", bad, good)):
+                with self.subTest(target=target, name=name):
+                    self.save(local)
+                    self.incoming = {**incoming, "updated": "2027-01-15"}
+                    self.publish()
+                    before = {**self.snapshot(), "ajeno": outside.read_text()}
+                    before.pop(".claude/third-party-skills/catalog.json")
+                    self.run_script("refresh", "--from", self.base, "--yes")
+                    after = {**self.snapshot(), "ajeno": outside.read_text()}
+                    after.pop(".claude/third-party-skills/catalog.json")
+                    self.assertEqual(after, before)
+
+    def test_only_reads_what_the_catalog_cites(self):
+        self.incoming["updated"] = "2027-01-15"
+        reviews = self.publish() / "reviews"
+        (reviews / "no-citado.md").mkdir()  # leerlo fallaría
+        self.unchanged(3, "refresh", "--from", self.base)
+        cited = reviews / f"alpha-{self.new[:7]}.md"
+        cited.unlink()
+        cited.symlink_to(os.devnull)
+        self.unchanged(1, "refresh", "--from", self.base, text=(cited.name, "no es un archivo común"))
+
+    def test_what_changes_while_asking_is_not_lost(self):
+        self.evolve()
+        catalog = self.state / "catalog.json"
+        mine = catalog.read_text() + "\n"
+        self.while_asking(lambda: catalog.write_text(mine), 2, "refresh", "--from", self.base, text="cambió")
+        self.assertEqual(catalog.read_text(), mine)
 
     def test_repairs_a_broken_catalog(self):
         self.publish()

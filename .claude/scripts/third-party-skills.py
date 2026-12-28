@@ -35,6 +35,7 @@ Códigos de salida:
     3  falta confirmar; se mostró el plan y no cambió nada
 """
 import argparse
+import collections
 import contextlib
 import datetime
 import functools
@@ -43,10 +44,12 @@ import json
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import unicodedata
 from pathlib import Path
 
@@ -58,6 +61,12 @@ IGNORED = ".DS_Store"
 COMMAND_ONLY = "user-invocable-only"
 IGNORE_START = "# inicio: skills de terceros (lo mantiene third-party-skills.py)"
 IGNORE_END = "# fin: skills de terceros"
+# Topes para lo que viene de afuera: un archivo de texto, los archivos de una skill y el largo de sus
+# rutas, y lo que Git devuelve, escribe en un archivo y tarda.
+READ_LIMIT = 1024 * 1024
+FILE_LIMIT, PATH_LIMIT, DEPTH_LIMIT = 5000, 300, 32
+OUTPUT_LIMIT = 64 * 1024 * 1024
+TIME_LIMIT = 600
 
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 REPOSITORY = re.compile(r"https://github\.com/[A-Za-z0-9-]+/(?!\.{1,2}$)[A-Za-z0-9._-]+(?<!\.git)")
@@ -65,9 +74,11 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 FINGERPRINT = re.compile(r"[0-9a-f]{64}")
 REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
 # Un comodín, un rango o `latest` dejarían que el programa cambie sin revisión.
-EXACT_VERSION = re.compile(r"\d+(\.\d+)+((-|\+|a|b|rc|\.dev|\.post)[0-9A-Za-z.+-]+)?")
-# En npm, `1.2` también es un rango: solo tres números fijan una versión.
-NPM_VERSION = re.compile(r"\d+\.\d+\.\d+([-+][0-9A-Za-z.+-]+)?")
+EXACT_VERSION = re.compile(r"[0-9]+(\.[0-9]+)+((-|\+|a|b|rc|\.dev|\.post)[0-9A-Za-z]+([.+-][0-9A-Za-z]+)*)?")
+# En npm y otros registros `1.2` es un rango: hacen falta tres números. En estos orígenes es una versión.
+NPM_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+([-+].*)?")
+FULL_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]")
+SHORT_VERSIONS = re.compile(r"pypi|python|github", re.I)
 # Claude Code los carga como instrucciones o configuración al trabajar en esa carpeta.
 LOADED_FILES = re.compile(r"(^|/)(claude(\.local)?\.md$|\.mcp\.json$|\.claude/)", re.I)
 
@@ -78,6 +89,15 @@ class Stop(Exception):
     def __init__(self, message, code=2):
         super().__init__(message)
         self.code = code
+
+
+def shown(text):
+    """Texto ajeno, listo para mostrar: no puede alterar la terminal ni simular otra línea."""
+    return text if text.isprintable() else repr(text)
+
+
+def repeated(values):
+    return sorted(value for value, count in collections.Counter(values).items() if count > 1)
 
 
 def in_claude(*parts):
@@ -95,21 +115,63 @@ def clone_url(repository):
 
 
 def git(folder, *args, data=None):
-    """Ejecuta Git sin la configuración de la persona ni del sistema, y sin pedir credenciales."""
+    """Ejecuta Git sin la configuración de la persona ni del sistema, sin credenciales y con topes."""
+    import resource  # aquí y no arriba, para que los comandos de lectura no dependan de él
+
     env = {key: value for key, value in os.environ.items()
            if not key.startswith("GIT_") or key in ("GIT_SSL_CAINFO", "GIT_SSL_CAPATH")}
     env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL=PROTOCOL,
-               GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="", GIT_NO_LAZY_FETCH="1", LC_ALL="C")
-    try:
-        result = subprocess.run(["git", *args], cwd=folder, env=env, input=data or b"",
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    except FileNotFoundError:
-        raise Stop("No se encontró Git. Instálalo y vuelve a intentar.")
-    if result.returncode:
-        lines = result.stderr.decode("utf-8", "replace").split("\n")
+               GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="", GIT_NO_LAZY_FETCH="1", GIT_LITERAL_PATHSPECS="1",
+               HOME=os.devnull, LC_ALL="C")
+
+    most = resource.getrlimit(resource.RLIMIT_FSIZE)[1]
+    size = OUTPUT_LIMIT if most == resource.RLIM_INFINITY else min(most, OUTPUT_LIMIT)
+
+    def limit():
+        resource.setrlimit(resource.RLIMIT_FSIZE, (size, most))
+
+    with tempfile.TemporaryFile() as given, tempfile.TemporaryFile() as errors:
+        given.write(data or b"")
+        given.seek(0)
+        try:
+            process = subprocess.Popen(["git", *args], cwd=folder, env=env, stdin=given, stdout=subprocess.PIPE,
+                                       stderr=errors, start_new_session=True, preexec_fn=limit)
+        except FileNotFoundError:
+            raise Stop("No se encontró Git. Instálalo y vuelve a intentar.")
+
+        def kill():  # con los programas que Git haya abierto
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(process.pid, signal.SIGKILL)
+
+        timer = threading.Timer(TIME_LIMIT, kill)
+        timer.daemon = True
+        with process:
+            try:
+                timer.start()
+                output = process.stdout.read(OUTPUT_LIMIT + 1)
+                if len(output) > OUTPUT_LIMIT:
+                    kill()
+                process.wait()
+            except BaseException:
+                kill()
+                raise
+            finally:
+                timer.cancel()
+                if timer.is_alive():
+                    timer.join()  # el próximo Git parte con un solo hilo
+        errors.seek(0)
+        lines = errors.read(READ_LIMIT).decode("utf-8", "replace").split("\n")
         detail = " / ".join(line.strip() for line in lines if line.strip())
-        raise Stop("Git respondió: " + "".join(c for c in detail if c.isprintable()))
-    return result.stdout
+        if len(output) > OUTPUT_LIMIT:
+            raise Stop(f"Git se cortó: devolvió más de {OUTPUT_LIMIT // 1024} KB.")
+        if process.returncode == -signal.SIGKILL:
+            raise Stop(f"Git se cortó: tardó más de {TIME_LIMIT // 60} minutos o el sistema lo cerró.")
+        # También si el tope alcanzó a un programa que abrió Git.
+        if process.returncode == -signal.SIGXFSZ or f"died of signal {signal.SIGXFSZ:d}" in detail:
+            raise Stop(f"Git se cortó: un archivo pasó de {size // 1024} KB.")
+        if process.returncode:
+            raise Stop("Git respondió: " + "".join(c for c in detail if c.isprintable()))
+    return output
 
 
 def reject_links(*paths):
@@ -119,14 +181,38 @@ def reject_links(*paths):
             raise Stop(f"{path.relative_to(ROOT)} es un enlace o pasa por uno. No se escribe ahí.")
 
 
+def unlock(path):
+    """Permite borrar algo que en macOS está bloqueado. No toca otras marcas: algunas son del sistema."""
+    details = os.lstat(path)
+    flags, locks = getattr(details, "st_flags", 0), stat.UF_IMMUTABLE | stat.UF_APPEND
+    if flags & locks:
+        os.chflags(path, flags & ~locks, follow_symlinks=False)
+    if stat.S_ISDIR(details.st_mode):
+        os.chmod(path, 0o700)
+
+
+def discard(folder):
+    """Borra una carpeta de trabajo. No usa la limpieza de tempfile: ante un permiso, sigue los enlaces."""
+    unlock(folder)
+    for base, folders, names in os.walk(folder):
+        for name in folders + names:
+            with contextlib.suppress(OSError):  # rmtree puede con rutas más largas, e informa lo que no se borre
+                unlock(os.path.join(base, name))
+    shutil.rmtree(folder)
+
+
 @contextlib.contextmanager
 def workspace():
     """Carpeta temporal dentro del proyecto. Se borra siempre al salir."""
     base = in_state(".work")
     reject_links(base)
     base.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=base) as folder:
-        yield Path(folder)
+    folder = Path(tempfile.mkdtemp(dir=base))
+    try:
+        yield folder
+    finally:
+        with contextlib.suppress(OSError):  # lo que quede se limpia en la próxima escritura
+            discard(folder)
 
 
 def open_store(repository, store):
@@ -140,6 +226,7 @@ def open_store(repository, store):
         ("http.lowSpeedTime", "30"),
         ("maintenance.auto", "false"),
         ("gc.auto", "0"),
+        ("core.bigFileThreshold", "8m"),  # lo más grande se procesa por partes, no en memoria
     ):
         git(store, "config", key, value)
     return store
@@ -148,10 +235,11 @@ def open_store(repository, store):
 def find_origin(repository, commit, folder):
     """Etiqueta o rama que publica el commit. GitHub también entrega los de cualquier fork."""
     store = open_store(repository, folder / "history")
-    for line in git(store, "ls-remote", "--tags", "origin").decode().splitlines():
-        oid, _, ref = line.partition("\t")
-        if oid == commit:
-            return "etiqueta " + ref[len("refs/tags/"):].replace("^{}", "")
+    # Se corta en bytes: un nombre puede llevar caracteres que Python toma como fin de línea.
+    for line in git(store, "ls-remote", "--tags", "origin").split(b"\n"):
+        oid, _, ref = line.partition(b"\t")
+        if oid == commit.encode():
+            return "etiqueta " + shown(ref[len(b"refs/tags/"):].decode("utf-8", "replace").replace("^{}", ""))
     git(store, "fetch", "-q", "--no-tags", "--filter=tree:0", "origin", "+HEAD:refs/heads/main")
     if commit in git(store, "rev-list", "refs/heads/main").decode().split():
         return "rama principal"
@@ -179,7 +267,8 @@ def fetch_files(store, commit, path="", license_file=None):
     """{ruta: (permiso, contenido)} de una carpeta del commit, con su licencia si vive afuera."""
     prefix = path.encode() + b"/" if path else b""
     chosen = {}
-    for entry in git(store, "ls-tree", "-r", "-z", "--full-tree", commit).split(b"\0"):
+    wanted = [path, *([license_file] if license_file else [])] if path else []
+    for entry in git(store, "ls-tree", "-r", "-z", "--full-tree", commit, "--", *wanted).split(b"\0"):
         if not entry:
             continue
         details, _, name = entry.partition(b"\t")
@@ -201,6 +290,8 @@ def fetch_files(store, commit, path="", license_file=None):
             continue
         if relative in chosen:
             raise Stop(f"La carpeta ya trae su propio {relative}; no se agrega el de la raíz.")
+        if len(chosen) == FILE_LIMIT:
+            raise Stop(f"Son más de {FILE_LIMIT} archivos.")
         chosen[relative] = (mode[-3:], oid)
     if license_file and license_file not in chosen:
         raise Stop(f"No existe {license_file} en la raíz de ese commit.")
@@ -238,9 +329,11 @@ def check_paths(paths):
     seen = {}
     for path in paths:
         parts = path.split("/")
+        if len(path) > PATH_LIMIT or len(parts) > DEPTH_LIMIT:
+            raise Stop(f"Ruta demasiado larga: {path[:60]!r}…")
         if any(part in ("", ".", "..") or part.casefold() == ".git" for part in parts):
             raise Stop(f"Ruta no permitida: {path!r}")
-        if "\\" in path or any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in path):
+        if "\\" in path or any(unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp") for c in path):
             raise Stop(f"Ruta con caracteres no permitidos: {path!r}")
         for size in range(1, len(parts) + 1):
             is_file = size == len(parts)
@@ -249,6 +342,8 @@ def check_paths(paths):
             if key in seen and (is_file or seen[key] != (prefix, is_file)):
                 raise Stop(f"Rutas que chocan al ignorar mayúsculas o acentos: {seen[key][0]!r} y {prefix!r}")
             seen[key] = (prefix, is_file)
+    if sum(len(path.encode()) + 70 for path in paths) > READ_LIMIT:  # una línea del manifiesto por ruta
+        raise Stop("La lista de archivos es demasiado larga: su manifiesto no se podría leer.")
 
 
 # --- Huella -------------------------------------------------------------------
@@ -259,32 +354,45 @@ def digests(files):
 
 
 def scan(folder):
-    """Lo mismo que digests, desde el disco. Un enlace o un archivo especial nunca calza."""
+    """Lo mismo que digests, desde el disco. Lo que el script no pudo haber escrito nunca calza."""
     found = {}
 
     def fail(error):
         raise error
 
     for base, folders, names in os.walk(folder, onerror=fail):
+        if base != os.fspath(folder) and not folders and set(names) <= {IGNORED}:
+            found[os.path.relpath(base, folder) + "/"] = ("vacía", "-")
         for name in names + [name for name in folders if os.path.islink(os.path.join(base, name))]:
             path = os.path.join(base, name)
             mode = os.lstat(path).st_mode
             relative = os.path.relpath(path, folder)
-            if not stat.S_ISREG(mode):
+            # Un salto de línea en el nombre imitaría la línea de otro archivo en el manifiesto.
+            if not stat.S_ISREG(mode) or "\n" in relative:
                 found[relative] = ("especial", "-")
             elif name != IGNORED:
-                content = Path(path).read_bytes()
-                found[relative] = ("755" if mode & stat.S_IXUSR else "644", hashlib.sha256(content).hexdigest())
+                permission = "755" if mode & stat.S_IXUSR else "644"
+                if mode & 0o7022:  # escritura para otros, setuid, setgid o sticky
+                    permission = f"{stat.S_IMODE(mode):o}"
+                digest = hashlib.sha256()
+                with open(path, "rb") as file:
+                    for block in iter(lambda: file.read(READ_LIMIT), b""):
+                        digest.update(block)
+                found[relative] = (permission, digest.hexdigest())
     return found
 
 
 def manifest(entries):
-    ordered = sorted(entries.items(), key=lambda item: item[0].encode())
+    ordered = sorted(entries.items(), key=lambda item: item[0].encode("utf-8", "surrogateescape"))
     return "".join(f"{digest} {mode} {path}\n" for path, (mode, digest) in ordered)
 
 
 def fingerprint(entries):
-    return hashlib.sha256(manifest(entries).encode()).hexdigest()
+    return hashlib.sha256(manifest(entries).encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def kilobytes(files):
+    return -(-sum(len(content) for _, content in files.values()) // 1024)
 
 
 def write_files(files, folder):
@@ -299,11 +407,28 @@ def write_files(files, folder):
 
 # --- Catálogo -----------------------------------------------------------------
 
+def limited(content, name):
+    if len(content) > READ_LIMIT:
+        raise Stop(f"{name}: pesa más de {READ_LIMIT // 1024 // 1024} MB", 1)
+    return content
+
+
+def read_bytes(path):
+    """Contenido de un archivo común, o None si no existe. Uno especial podría no terminar nunca."""
+    name = path.relative_to(ROOT) if ROOT in path.parents else path
+    try:
+        if not stat.S_ISREG(path.stat().st_mode):
+            raise Stop(f"{name}: no es un archivo común", 1)
+        with open(path, "rb") as file:
+            return limited(file.read(READ_LIMIT + 1), name)
+    except FileNotFoundError:
+        return None
+
+
 def unique_keys(pairs):
-    keys = [key for key, _ in pairs]
-    repeated = {key for key in keys if keys.count(key) > 1}
-    if repeated:
-        raise ValueError(f"clave repetida: {', '.join(sorted(repeated))}")
+    keys = repeated(key for key, _ in pairs)
+    if keys:
+        raise ValueError(f"clave repetida: {', '.join(map(shown, keys))}")
     return dict(pairs)
 
 
@@ -319,11 +444,10 @@ def parse_json(content, name):
 
 
 def load_json(path):
-    name = path.relative_to(ROOT).as_posix()
-    try:
-        return parse_json(path.read_bytes(), name)
-    except FileNotFoundError:
+    name, content = path.relative_to(ROOT).as_posix(), read_bytes(path)
+    if content is None:
         raise Stop(f"{name}: no existe", 1)
+    return parse_json(content, name)
 
 
 def read_catalog(content=None):
@@ -406,8 +530,9 @@ CATALOG = {"schema": int, "updated": "date", "source": {"repository": REPOSITORY
 
 
 def is_date(value):
-    try:
-        return isinstance(value, str) and bool(datetime.date.fromisoformat(value))
+    try:  # desde Python 3.11, fromisoformat acepta otras formas
+        return (isinstance(value, str) and bool(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value))
+                and bool(datetime.date.fromisoformat(value)))
     except ValueError:
         return False
 
@@ -462,6 +587,8 @@ def check_skill(skill, names, read):
         if not problems:
             yield from check_review(skill["excluded"]["review"], name, read)
         return
+    if "excluded" in skill:
+        yield f"{name}: trae excluded y no está excluida"
     if not versions:
         yield f"{name}: no tiene versiones"
     current = [index for index, version in enumerate(versions) if version["status"] == "current"]
@@ -469,8 +596,7 @@ def check_skill(skill, names, read):
         yield f"{name}: tiene más de una versión vigente"
     elif current and current != [0]:
         yield f"{name}: la versión vigente debe ser la primera de la lista"
-    commits = [version["commit"] for version in versions]
-    for commit in sorted({commit for commit in commits if commits.count(commit) > 1}):
+    for commit in repeated(version["commit"] for version in versions):
         yield f"{name}: el commit {commit[:7]} está repetido"
     for version in versions:
         yield from check_version(skill, version, read)
@@ -487,8 +613,11 @@ def check_version(skill, version, read):
     except Stop as error:
         yield f"{where}: {error}"
     for download in version["downloads"]:
-        if download["from"].casefold() == "npm" and not NPM_VERSION.fullmatch(download["version"]):
-            yield f"{where}: {download['name']} {download['version']} es un rango en npm; faltan sus tres números"
+        origin, number = download["from"], download["version"]
+        if not (NPM_VERSION.fullmatch(number) if "npm" in origin.casefold()
+                else FULL_VERSION.match(number) or SHORT_VERSIONS.search(origin)):
+            yield (f"{where}: {download['name']} {download['version']} no lleva los tres números de una versión. "
+                   "En npm y otros registros, eso es un rango")
     for key, value in version["settings"].items():
         if not isinstance(value, str) or not (key + value).isprintable():
             yield f"{where}: el ajuste {key!r} debe ser un texto sin caracteres de control"
@@ -521,12 +650,19 @@ def check_review(file, name, read, version=None):
         if [found for key, found in declared if key == label] != [value]:
             yield f"{file}: {label} no coincide con la ficha"
 
-    findings = dict(read_findings(text))
-    for finding, severity in findings.items():
-        if severity not in ("grave", "media", "baja"):
+    findings, sections = read_findings(text)
+    if [read for _, read in sections] != [True]:
+        titles = ", ".join(repr(title[:60]) for title, _ in sections[:3]) or "ninguna"
+        yield f"{file}: debe tener una sola sección '## Hallazgos', y las que parecen serlo son: {titles}"
+    for finding in repeated(finding for finding, _ in findings):
+        yield f"{file}: {finding} está repetido"
+    for finding, severity in findings:
+        if not re.fullmatch(r"[A-Za-z]+[0-9]+", finding):
+            yield f"{file}: en Hallazgos solo va su tabla, con Id como H1, y dice {finding[:60]!r}"
+        elif severity not in ("grave", "media", "baja"):
             yield f"{file}: {finding} tiene una gravedad desconocida, {severity.capitalize()}"
     if version and version["status"] != "retired":
-        severe = {finding for finding, severity in findings.items() if severity == "grave"}
+        severe = {finding for finding, severity in findings if severity == "grave"}
         accepted = {risk["finding"] for risk in version["accepted_risks"]}
         for finding in sorted(severe - accepted):
             yield f"{file}: {finding} es grave y la ficha no lo acepta en accepted_risks"
@@ -535,12 +671,29 @@ def check_review(file, name, read, version=None):
 
 
 def read_findings(text):
-    """(identificador, gravedad) de cada fila de la tabla de hallazgos."""
-    section = re.search(r"^## Hallazgos$(.*?)(?=^## |\Z)", text, re.M | re.S)
-    for line in section.group(1).splitlines() if section else ():
-        cells = [cell.strip(" *`") for cell in line.strip().strip("|").split("|")]
-        if line.startswith("|") and len(cells) > 1 and cells[0] != "Id" and cells[0].strip("-:"):
-            yield cells[0], cells[1].casefold()
+    """[(identificador, gravedad)] de la tabla, y [(título, si se leyó)] de cada sección que parece de hallazgos.
+
+    Ahí solo va la tabla: toda otra línea cuenta como fila mal escrita. Así, lo que una persona lee como
+    un hallazgo no puede pasar inadvertido. No interpreta HTML ni lo escrito en otras secciones.
+    """
+    found, sections, inside = [], [], False
+    text = re.sub(r"\A---\r?\n(?:[\w -]+:.*\n)+---\r?\n", "\n", text)  # encabezado YAML
+    lines = re.split(r"\r\n?|\n", text)  # y no splitlines, que corta en más caracteres que Markdown
+    for line, following in zip(lines, [*lines[1:], ""]):
+        heading = re.match(r" {0,3}##?[ \t]", line)
+        if heading:
+            inside = line.strip("# \t").casefold() == "hallazgos"
+        # Bajo una lista o una tabla, `---` es una línea divisoria.
+        underlined = (re.fullmatch(r"[\s>]*(-+|=+)\s*", following)
+                      and not re.match(r"[\s>]*([-*+]\s|\d+[.)]\s|\|)", line))
+        if "hallazgos" in line.casefold() and (underlined or re.match(r"[\s>]*(#|<h[1-6])", line, re.I)):
+            sections.append((line.strip(), bool(heading and inside)))
+        if inside and not heading and line.strip():
+            cells = [cell.strip(" \t*`") for cell in line.strip().strip("|").split("|")]
+            title = [cell.casefold() for cell in cells[:2]] == ["id", "gravedad"]
+            if not title and not all(re.fullmatch(":?-+:?", cell) for cell in cells):
+                found.append((cells[0], cells[1].casefold() if len(cells) > 1 else ""))
+    return found, sections
 
 
 def settings_gaps(skill, version, settings):
@@ -562,7 +715,7 @@ def check_catalog(catalog, read=stored_review):
         return
     names = [skill.get("name") for skill in skills if isinstance(skill, dict)]
     names = [name for name in names if isinstance(name, str)]
-    for name in sorted({name for name in names if names.count(name) > 1}):
+    for name in repeated(names):
         yield f"{name}: nombre repetido"
     for index, skill in enumerate(skills):
         label = skill.get("name") if isinstance(skill, dict) else None
@@ -570,7 +723,7 @@ def check_catalog(catalog, read=stored_review):
         yield from problems
         if problems:
             continue
-        yield from check_skill(skill, names, read)
+        yield from check_skill(skill, set(names), read)
 
 
 # --- Proyecto -----------------------------------------------------------------
@@ -587,23 +740,31 @@ def record_of(name):
     return in_state("installed", f"{name}.manifest")
 
 
+def content_of(path):
+    """Huella de lo que hay en esa ruta, o None si no hay nada. Sirve para notar si cambia."""
+    if not os.path.lexists(path):
+        return None
+    if path.is_symlink() or not path.is_dir():
+        info = os.lstat(path)
+        return f"especial {info.st_ino} {info.st_mtime_ns}"
+    return fingerprint(scan(path))
+
+
 def local_state(skill, commit):
-    """(estado, versión) de lo que hay en el disco. Decide el contenido, no el manifiesto local.
+    """(estado, versión, huella) de lo que hay en el disco. Decide el contenido, no el manifiesto local.
 
     Si dos versiones tienen el mismo contenido, se toma la del commit pedido.
     """
     folder = folder_of(skill["name"])
     if not os.path.lexists(folder):
-        return ABSENT, None
+        return ABSENT, None, None
     if not record_of(skill["name"]).is_file():
-        return FOREIGN, None
-    if folder.is_symlink() or not folder.is_dir():
-        return MODIFIED, None
-    found = fingerprint(scan(folder))
+        return FOREIGN, None, None
+    found = content_of(folder)
     same = [version for version in skill["versions"] if version["fingerprint"] == found]
     if not same:
-        return MODIFIED, None
-    return INTACT, next((version for version in same if version["commit"] == commit), same[0])
+        return MODIFIED, None, found
+    return INTACT, next((version for version in same if version["commit"] == commit), same[0]), found
 
 
 # --- Escritura ----------------------------------------------------------------
@@ -617,17 +778,27 @@ def exclusive():
     previous = work / "previous"
     reject_links(in_claude("skills"), in_state("installed"), work, previous, work / "lock")
     work.mkdir(parents=True, exist_ok=True)
+    if os.path.lexists(work / "lock") and not (work / "lock").is_file():
+        raise Stop(f"{(work / 'lock').relative_to(ROOT)} no es un archivo común. Bórralo y repite el comando.")
     with open(work / "lock", "a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise Stop("Hay otra ejecución en curso. Espera a que termine y repite el comando.")
         for kept in list(previous.iterdir()) if previous.is_dir() else ():
-            if not os.path.lexists(folder_of(kept.name)):
+            # Solo lo que instaló el script: la carpeta de trabajo podría venir en una copia ajena.
+            ours = NAME.fullmatch(kept.name) and record_of(kept.name).is_file()
+            if ours and not os.path.lexists(folder_of(kept.name)):
+                in_claude("skills").mkdir(exist_ok=True)
                 os.replace(kept, folder_of(kept.name))
+                print(f"{kept.name}: se repuso la copia que dejó una ejecución interrumpida.")
         for rest in list(work.iterdir()):
             if rest.is_dir() and not rest.is_symlink():
-                shutil.rmtree(rest)
+                try:
+                    discard(rest)
+                except OSError as error:
+                    raise Stop(f"No se pudo borrar {shown(str(rest.relative_to(ROOT)))}: {error.strerror}. "
+                               "Bórrala y repite el comando.")
             elif rest.name != "lock":
                 rest.unlink()
         yield
@@ -637,10 +808,9 @@ def read_text(path):
     """Texto tal cual, sin convertir saltos de línea. None si el archivo no existe."""
     if path.is_symlink():
         raise Stop(f"{path.relative_to(ROOT)} es un enlace. Reemplázalo por un archivo.", 1)
+    content = read_bytes(path)
     try:
-        return path.read_bytes().decode("utf-8")
-    except FileNotFoundError:
-        return None
+        return None if content is None else content.decode("utf-8")
     except UnicodeDecodeError:
         raise Stop(f"{path.relative_to(ROOT)} no está en UTF-8.", 1)
 
@@ -701,16 +871,20 @@ class Changes:
         os.replace(source, target)
 
 
-def apply_changes(skills, selection):
+def apply_changes(skills, before, selection, seen):
     """Cambia skills instaladas, su manifiesto, la exclusión de git y la selección.
 
-    `skills` es {nombre: archivos}, o None para quitarla. Si algo falla, todo vuelve a como estaba.
+    `skills` es {nombre: archivos}, o None para quitarla. `before` y `seen` son la selección y la huella de
+    cada carpeta al armar el plan: si cambiaron, no se tocan. Si algo falla, todo vuelve a como estaba.
     """
     ignore, chosen = in_claude("skills", ".gitignore"), in_state("selection.json")
+    if read_selection() != before:
+        raise Stop("selection.json cambió mientras se preparaba el cambio. No se tocó: repite el comando.")
 
     def ignored():
-        """Lo elegido y lo instalado: así nada queda visible para git en ningún momento."""
-        names = {*selection, *(path.stem for path in in_state("installed").glob("*.manifest"))}
+        """Lo elegido y lo instalado, para que git no lo vea en ningún momento. Nunca una carpeta propia."""
+        names = {path.stem for path in in_state("installed").glob("*.manifest")}
+        names.update(name for name in selection if not os.path.lexists(folder_of(name)))
         return {name for name in names if NAME.fullmatch(name)}
 
     with workspace() as folder:
@@ -727,9 +901,16 @@ def apply_changes(skills, selection):
             change.text(ignore, ignore_text(read_text(ignore), ignored() | set(skills)))
             for name, files in skills.items():
                 if files is not None:
+                    try:
+                        read_text(record_of(name))
+                    except (Stop, OSError):  # no se puede leer: se aparta entero
+                        change.move(record_of(name), old / f"{name}.manifest")
                     change.text(record_of(name), manifest(digests(files)))
                 if os.path.lexists(folder_of(name)):
                     change.move(folder_of(name), previous / name)
+                if content_of(previous / name) != seen[name]:
+                    raise Stop(f".claude/skills/{name} cambió mientras se preparaba el cambio. "
+                               "No se tocó: repite el comando.")
                 if files is not None:
                     change.move(new / name, folder_of(name))
             content = {"schema": SCHEMA, "skills": dict(sorted(selection.items()))}
@@ -738,8 +919,10 @@ def apply_changes(skills, selection):
             for name, files in skills.items():
                 if os.path.lexists(previous / name):
                     change.move(previous / name, old / name)
-                if files is None:
-                    change.text(record_of(name), None)
+            for record in sorted(in_state("installed").glob("*.manifest")):
+                # También si alguien borró la carpeta: una propia que la reemplace no debe pasar por instalada.
+                if NAME.fullmatch(record.stem) and not os.path.lexists(folder_of(record.stem)):
+                    change.move(record, old / record.name)
             change.text(ignore, ignore_text(read_text(ignore), ignored()))
         with contextlib.suppress(OSError):
             previous.rmdir()
@@ -799,6 +982,7 @@ def duplicates(skill, plugins):
         yield f"ya la tienes en claude.ai. Si la instalas, /{name} usará la del proyecto."
     for plugin, folder in plugins or ():
         if plugin_provides(plugin, folder, name):
+            plugin = shown(plugin)
             yield (f"ya la tienes en el plugin {plugin}. Si la instalas, cargan las dos: /{name} y /{plugin}:{name}."
                    + (" La del plugin puede activarse sola: usarla solo con su comando no rige para plugins."
                       if skill["activation"] == "command" else ""))
@@ -977,6 +1161,9 @@ def download(skill, version):
                         license["file"] if license["added"] else None)
     if fingerprint(digests(files)) != version["fingerprint"]:
         raise Stop("la huella de lo descargado no coincide con el catálogo. No se instaló.")
+    if (len(files), kilobytes(files)) != (version["files"], version["size_kb"]):
+        raise Stop(f"lo descargado no coincide con el peso de la ficha: son {len(files)} archivos y "
+                   f"{kilobytes(files)} KB. No se instaló.")
     return files
 
 
@@ -1008,14 +1195,14 @@ def install(options):
             print(NOTHING_CHOSEN)
             return 0
 
-        codes, plan = [], []
+        codes, plan, seen = [], [], {}
         for name in dict.fromkeys(names):
             try:
                 if name not in skills:
                     raise Stop("no está en el catálogo. Los nombres se ven con list.", 1)
                 skill = skills[name]
                 version = version_to_install(skill, selection.get(name))
-                state, found = local_state(skill, version["commit"])
+                state, found, seen[name] = local_state(skill, version["commit"])
                 if state == FOREIGN:
                     raise Stop(f"ya existe .claude/skills/{name} y no la instaló este script. No se toca.", 1)
                 if state == MODIFIED:
@@ -1071,7 +1258,7 @@ def install(options):
                 only_selection = name in omitted or ready
                 changes = {} if only_selection else {name: download(skill, version)}
                 updated = {**selection, name: version["commit"]}
-                apply_changes(changes, updated)
+                apply_changes(changes, selection, updated, seen)
                 selection = updated
                 print(f"{name}: {'agregada a la selección' if only_selection else 'instalada'}, {version['label']}.")
             except (Stop, OSError) as error:
@@ -1091,17 +1278,18 @@ def altered_files(skill):
         yield "su carpeta se reemplazó por un enlace o un archivo"
         return
     known = {version["fingerprint"] for version in skill["versions"]}
-    if hashlib.sha256(record.encode()).hexdigest() not in known:
+    lines = [line.split(" ", 2) for line in record.split("\n")[:-1]]
+    if hashlib.sha256(record.encode()).hexdigest() not in known or any(len(line) != 3 for line in lines):
         yield "su registro local no calza con el catálogo: no se puede decir qué archivos cambiaron"
         return
-    before = {path: (mode, digest) for digest, mode, path in (line.split(" ", 2) for line in record.splitlines())}
+    before = {path: (mode, digest) for digest, mode, path in lines}
     after = scan(folder)
     for path in sorted({*before, *after}):
         if before.get(path) == after.get(path):
             continue
         change = ("sobra" if path not in before else "falta" if path not in after
                   else "cambió" if before[path][1] != after[path][1] else "cambió su permiso")
-        yield f"{change}: {path if path.isprintable() else repr(path)}"
+        yield f"{change}: {shown(path)}"
 
 
 def classify(skill, commit, plugins):
@@ -1110,7 +1298,7 @@ def classify(skill, commit, plugins):
     if skill["status"] == "excluded":
         return "retirada", [sentence(skill["excluded"]["reason"]), f"Quítala con remove {name}."], 1
     version, current = find_version(skill, commit), current_version(skill)
-    state, found = local_state(skill, commit)
+    state, found, _ = local_state(skill, commit)
     for used in (version, found):
         if used and used["status"] == "retired":
             fix = f"Cámbiala con update {name} o quítala" if current else "Quítala"
@@ -1149,8 +1337,8 @@ def verify(options):
         print("\n    ".join([f"{name}: {state}", *details]))
         codes.append(code)
     for record in sorted(in_state("installed").glob("*.manifest")):
-        name = record.stem
-        if name not in selection and os.path.lexists(folder_of(name)):
+        name = shown(record.stem)
+        if record.stem not in selection and os.path.lexists(folder_of(record.stem)):
             print(f"{name}: instalada fuera de la selección\n    Súmala con install {name} o quítala con remove {name}.")
             codes.append(1)
     if not codes:
@@ -1171,7 +1359,7 @@ def update(options):
     with exclusive():
         catalog = load_catalog()
         selection, settings, skills = load_selection(catalog), load_settings(), by_name(catalog)
-        names = list(dict.fromkeys(options.skills or selection))
+        names, now = list(dict.fromkeys(options.skills or selection)), {}
         if not names:
             print(NOTHING_CHOSEN)
             return 0
@@ -1198,7 +1386,7 @@ def update(options):
                 target = version_to_install(skill, None)
             except Stop as stop:
                 raise Stop(f"{name}: {stop} Quítala con remove {name}.", 1)
-            state, found = local_state(skill, target["commit"])
+            state, found, now[name] = local_state(skill, target["commit"])
             if state == MODIFIED and not (options.discard_changes and name in names):
                 raise Stop(f"{name}: tiene cambios locales. Míralos con verify. Para perderlos, nómbrala en el "
                            "comando y agrega --discard-changes."
@@ -1259,7 +1447,7 @@ def update(options):
             try:
                 files = {skill["name"]: download(skill, target) for skill, target, _, replace in steps if replace}
                 updated = {**selection, **{skill["name"]: target["commit"] for skill, target, *_ in steps}}
-                apply_changes(files, updated)
+                apply_changes(files, selection, updated, now)
                 selection = updated
                 print(f"Actualizado: {label}.")
             except (Stop, OSError) as error:
@@ -1274,7 +1462,7 @@ def remove(options):
     with exclusive():
         # La selección se lee sin exigir que calce con el catálogo: quitar una skill también la repara.
         skills, selection = by_name(load_catalog()), read_selection()
-        codes, plan = [], {}
+        codes, plan, seen = [], {}, {}
         for name in dict.fromkeys(options.skills):
             valid = bool(NAME.fullmatch(name))  # el nombre es parte de una ruta que se borra
             if name not in selection and not (valid and record_of(name).is_file()):
@@ -1282,7 +1470,7 @@ def remove(options):
                 codes.append(1)
                 continue
             skill = skills.get(name) or {"name": name, "versions": []}
-            state = local_state(skill, selection.get(name))[0] if valid else ABSENT
+            state, _, seen[name] = local_state(skill, selection.get(name)) if valid else (ABSENT, None, None)
             if state == MODIFIED and not options.discard_changes:
                 print(f"{name}: su contenido no calza con el catálogo, puede tener cambios locales. "
                       f"Para perderlos, usa remove {name} --discard-changes.")
@@ -1304,7 +1492,8 @@ def remove(options):
                     print(f"  Aviso: {other} se apoya en ella.")
         if not confirmed(options):
             return worst([*codes, 3])
-        apply_changes({name: None for name, state in plan.items() if NAME.fullmatch(name) and state != FOREIGN}, rest)
+        apply_changes({name: None for name, state in plan.items() if NAME.fullmatch(name) and state != FOREIGN},
+                      selection, rest, seen)
         print(f"\nQuitada: {', '.join(plan)}." + (f"\n{SHARE}" if rest != selection else ""))
         return worst(codes)
 
@@ -1312,15 +1501,14 @@ def remove(options):
 # --- Catálogo de la base ----------------------------------------------------------
 
 def read_base(source):
-    """{archivo: contenido} del catálogo de otra copia de la base y sus análisis, y de dónde salió."""
+    """Función que lee un archivo del catálogo de otra copia de la base, o None si falta, y de dónde salió."""
     inside = ".claude/third-party-skills"
     if source and not REPOSITORY.fullmatch(source):
         folder = Path(source).expanduser() / inside
         if "://" in source or not (folder / "catalog.json").is_file():
             raise Stop(f"{source} no es una copia de la base: debe ser una carpeta con {inside}/catalog.json, "
                        "o una dirección https://github.com/<dueño>/<repo>.")
-        files = [folder / "catalog.json", *(folder / "reviews").glob("*.md")]
-        return {path.relative_to(folder).as_posix(): path.read_bytes() for path in files}, source
+        return (lambda file: read_bytes(folder / file)), source
     repository, ref = source, "HEAD"
     if not source:
         try:
@@ -1329,12 +1517,12 @@ def read_base(source):
         except Stop as stop:
             problems = [stop]
         if problems:
-            raise Stop(f"No se sabe cuál es la base: {problems[0]}. Indícala con --from.", 1)
+            raise Stop(f"No se sabe cuál es la base: {shown(str(problems[0]))}. Indícala con --from.", 1)
         repository, ref = base["repository"], f"refs/heads/{base['ref']}"
     with workspace() as folder:
         store, commit = fetch_commit(repository, ref, folder)
         files = fetch_files(store, commit, inside)
-    return {path: content for path, (_, content) in files.items()}, f"{repository}, commit {commit[:7]}"
+    return (lambda file: limited(files[file][1], file) if file in files else None), f"{repository}, commit {commit[:7]}"
 
 
 def catalog_differences(old, new, selection):
@@ -1386,36 +1574,41 @@ def catalog_differences(old, new, selection):
 
 
 def cited_reviews(catalog):
-    entries = [entry for skill in catalog["skills"] for entry in (skill.get("excluded"), *skill["versions"]) if entry]
-    return {entry["review"] for entry in entries}
+    """Los análisis de un catálogo ya comprobado: refresh reescribe y borra estas rutas."""
+    return {entry["review"] for skill in catalog["skills"]
+            for entry in ([skill["excluded"]] if skill["status"] == "excluded" else skill["versions"])}
 
 
 def refresh(options):
     with exclusive():
         reject_links(in_state("reviews"))
-        files, origin = read_base(options.source)
-        if "catalog.json" not in files:
+        read, origin = read_base(options.source)
+        content = read("catalog.json")
+        if content is None:
             raise Stop(f"{origin} no tiene .claude/third-party-skills/catalog.json.")
-        new = read_catalog(files["catalog.json"])
+        new = read_catalog(content)
 
+        @functools.lru_cache(None)
         def received(file):
+            content = read(file)
             try:
-                return files[file].decode("utf-8") if file in files else None
+                return None if content is None else content.decode("utf-8")
             except UnicodeDecodeError:
                 raise Stop(f"{file} de la base no está en UTF-8.", 1)
 
         problems = list(check_catalog(new, received))
         if problems:
-            raise Stop("El catálogo de la base no es válido. No se cambió nada:\n" + "\n".join(problems), 1)
+            raise Stop("El catálogo de la base no es válido. No se cambió nada:\n" + "\n".join(map(shown, problems)), 1)
         try:
             old = load_catalog()
         except Stop as stop:
             old = None
             broken = stop
-        texts = {file: received(file) for file in (*sorted(cited_reviews(new)), "catalog.json")}
-        stored = {file: stored_review(file) for file in texts if file != "catalog.json"}
-        rewritten = [file for file, text in stored.items() if text not in (None, texts[file])]
-        if old == new and all(text == texts[file] for file, text in stored.items()):
+        texts = {file: received(file) for file in sorted(cited_reviews(new))}
+        dropped = sorted(cited_reviews(old) - set(texts)) if old else []
+        stored = {file: read_text(in_state(file)) for file in (*texts, *dropped, "catalog.json")}
+        rewritten = [file for file in texts if stored[file] not in (None, texts[file])]
+        if old == new and all(stored[file] == text for file, text in texts.items()):
             print(f"El catálogo ya está al día. Fecha: {show_date(new['updated'])}. Base: {origin}")
             return 0
 
@@ -1424,18 +1617,24 @@ def refresh(options):
             print(f"Catálogo del {show_date(old['updated'])} → {show_date(new['updated'])}")
             if new["updated"] < old["updated"]:
                 print("Aviso: el de la base es más antiguo que el de este proyecto.")
-            print("\n".join(catalog_differences(old, new, read_selection())))
+            lines = list(catalog_differences(old, new, read_selection()))
+            if old != new and not lines:
+                lines = ["Cambian datos menores del catálogo, fuera de las fichas."]
+            print("\n".join(lines))
         else:
             print(f"El catálogo de este proyecto no se puede comparar y se reemplaza completo. {broken}")
         if rewritten:
             print(f"Análisis reescritos: {', '.join(rewritten)}")
         if not confirmed(options):
             return 3
+        if any(read_text(in_state(file)) != text for file, text in stored.items()):
+            raise Stop("El catálogo o un análisis cambió mientras se preparaba el cambio. No se tocó: repite el comando.")
 
         with Changes() as change:
-            for file, text in texts.items():  # el catálogo va al final: nunca cita un análisis que falte
+            for file, text in texts.items():  # el catálogo va después: nunca cita un análisis que falte
                 change.text(in_state(file), text)
-            for file in sorted(cited_reviews(old) - set(texts)) if old else ():
+            change.text(in_state("catalog.json"), content.decode("utf-8"))
+            for file in dropped:
                 change.text(in_state(file), None)
         print("\nCatálogo actualizado. La selección y las skills instaladas no cambiaron. Revísalas con verify.")
         return 0
@@ -1470,9 +1669,10 @@ def measure(options):
         raise Stop("--license es un archivo de la raíz, y solo aplica si la skill vive en una carpeta.")
     output = check_output(options.output) if options.output else None
 
-    files = fetch_skill(options.repository, options.commit, options.path, options.license)
-    with workspace() as folder:
-        origin = find_origin(options.repository, options.commit, folder)
+    with exclusive():
+        files = fetch_skill(options.repository, options.commit, options.path, options.license)
+        with workspace() as folder:
+            origin = find_origin(options.repository, options.commit, folder)
     if SKILL_FILE not in files:
         raise Stop(f"Esa carpeta no es una skill: falta {SKILL_FILE}.")
     entries = digests(files)
@@ -1489,7 +1689,7 @@ def measure(options):
 
     header = files[SKILL_FILE][1].decode("utf-8", "replace").split("---", 2)
     found = re.search(r"^name:[ \t]*[\"']?([^\s\"']+)", header[1], re.M) if len(header) == 3 else None
-    name = found.group(1) if found else "Sin información registrada"
+    name = shown(found.group(1)) if found else "Sin información registrada"
     folder = (options.path or options.repository).rsplit("/", 1)[-1]
     licenses = [path for path in files if re.match(r"(licen[cs]e|copying)", path, re.I) and "/" not in path]
 
@@ -1500,7 +1700,7 @@ def measure(options):
     print(f"Carpeta: {options.path or 'raíz del repositorio'}")
     print(f"Licencia: {', '.join(sorted(licenses)) or 'no está en la carpeta; indícala con --license'}")
     print(f"Archivos: {len(files)}")
-    print(f"Peso: {-(-sum(len(content) for _, content in files.values()) // 1024)} KB")
+    print(f"Peso: {kilobytes(files)} KB")
     print(f"Huella: {fingerprint(entries)}")
     if name != folder:
         print(f"Aviso: SKILL.md se llama {name} y su carpeta, {folder}. La ficha exige que coincidan.")
@@ -1519,7 +1719,7 @@ def validate(options):
                     for skill in catalog["skills"] if current_version(skill)
                     for section, key, value in settings_gaps(skill, current_version(skill), settings)]
     for problem in problems:
-        print(problem)
+        print(shown(problem))
     print(f"No conforme: {len(problems)} incumplimientos" if problems
           else f"Conforme: {len(catalog['skills'])} skills")
     return 1 if problems else 0
@@ -1600,5 +1800,30 @@ def main(arguments=None):
     return 2
 
 
+def stop_once_on_signals():
+    """Cerrar la terminal o pedirle que termine equivale a Ctrl-C: corta a Git y deshace.
+
+    Solo cuenta la primera señal, para que otra no corte la limpieza: al cerrar, zsh envía dos.
+    """
+    numbers = [getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP") if hasattr(signal, name)]
+
+    def stop(*_):
+        for number in numbers:
+            signal.signal(number, lambda *_: None)  # con SIG_IGN, Python reclama por una que ya llegó
+        raise KeyboardInterrupt
+
+    for number in numbers:
+        if signal.getsignal(number) != signal.SIG_IGN:
+            signal.signal(number, stop)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    stop_once_on_signals()
+    code = 2
+    try:
+        code = main()
+        sys.stdout.flush()
+    except OSError:  # se cerró la terminal, o el programa que leía la salida
+        for output in (sys.stdout, sys.stderr):
+            os.dup2(os.open(os.devnull, os.O_WRONLY), output.fileno())
+    sys.exit(code)

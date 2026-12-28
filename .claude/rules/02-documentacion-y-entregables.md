@@ -41,7 +41,7 @@ Un ADR registra una elección entre alternativas reales, con sus consecuencias. 
 - **Dueño y fecha son obligatorios.** Sin registro escrito con ambos no hay decisión válida.
 - **Las alternativas son las que se evaluaron de verdad**, con su motivo de descarte. No se rellenan con opciones de paja.
 - **Las consecuencias incluyen contras.** Una decisión sin contras está mal analizada.
-- Si el proyecto mantiene una fuente única externa de decisiones (por ejemplo, un espacio de documentación), toda decisión estructural se refleja además allí. Dónde: `Pendiente de configurar` por proyecto.
+- Si el proyecto mantiene una fuente única externa de decisiones (por ejemplo, un espacio de documentación), toda decisión estructural se refleja además allí. Dónde: lo indica `.claude/CLAUDE.md`, en Arquitectura y decisiones.
 
 Estructura: [`templates.md`](../skills/confluence-docs/templates.md) §3. Atajo opcional: `/decision`.
 

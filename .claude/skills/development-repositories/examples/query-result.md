@@ -8,7 +8,7 @@ Lo que sigue es la **vista que devuelve el modo**, no el archivo [`repositories.
 
 | Columna omitida | Por qué |
 | --- | --- |
-| `Link` | Se deriva del nombre: `https://github.com/<organizacion>/<repositorio>`. La organización del hosting es parámetro del proyecto: `Pendiente de configurar` |
+| `Link` | Se deriva del nombre: `https://github.com/<organizacion>/<repositorio>`. La organización del hosting es parámetro del proyecto, en `repositories.md` |
 | `Procedencia` | Es la misma para las ocho filas, y va una sola vez en el encabezado |
 | `Owner` | No se pidió. Una consulta por owner sí lo trae |
 | `Notas` | Vacía en siete de las ocho filas del ejemplo |
@@ -19,7 +19,7 @@ Lo que sigue es la **vista que devuelve el modo**, no el archivo [`repositories.
 
 | Elemento | Clase |
 | --- | --- |
-| El contenido del catálogo que se muestra | Sintético: construido para la portación; el catálogo real se releva en la primera adopción del proyecto (`Pendiente de configurar`) |
+| El contenido del catálogo que se muestra | Sintético: construido para la portación; el catálogo real lo releva cada proyecto |
 | El formato de los bloques de salida | Ilustrativo: ninguna de estas respuestas proviene de una corrida real |
 | Las preguntas del usuario | Construidas para el ejemplo |
 
@@ -86,7 +86,7 @@ decisión abierta. La propia fuente lo declara: "Esta tabla es un inventario obs
 no una declaración de oficialidad."
 
 Puntero del pendiente: la sección de decisiones abiertas del espacio de
-documentación del proyecto (URL: Pendiente de configurar).
+documentación del proyecto (<URL del registro>).
 
 Lo que sí puedo responder es qué repositorios existen y qué componente atiende cada uno
 (consulta de conjunto).

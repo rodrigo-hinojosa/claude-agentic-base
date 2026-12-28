@@ -25,7 +25,7 @@ Los casos del workspace de origen que se citan más abajo se conservan solo porq
 
 ## 1. Relevamientos vigentes
 
-**No hay.** La serie de esta skill comienza con el primer relevamiento que se ejecute contra la fuente que el proyecto configure como origen del catálogo (`Pendiente de configurar` en `repositories.md`). Cuando exista, se registra en una tabla con estas columnas:
+**No hay.** La serie de esta skill comienza con el primer relevamiento que se ejecute contra la fuente que el proyecto configure como origen del catálogo (campo Fuente de `repositories.md`). Cuando exista, se registra en una tabla con estas columnas:
 
 - **Identificador** — según el patrón de la sección 4.
 - **Fuente** — página o documento leído, con su enlace.
@@ -120,7 +120,7 @@ El patrón se adopta con el defecto incluido y declarado. Cambiarlo después de 
 | `Stack` | Operativo | Este catálogo, sostenido por el relevamiento vigente (sección 1) |
 | `Propósito` | Operativo | Este catálogo, sostenido por el relevamiento vigente; si se puebla desde un registro local, rige la sección 2 |
 | `Estado` | Operativo | Este catálogo, sostenido por el relevamiento vigente (sección 1) |
-| `Owner` | **Citado** | La skill de dominio de equipo que el proyecto defina (`Pendiente de configurar`). El catálogo guarda un puntero, nunca el nombre con sus atributos |
+| `Owner` | **Citado** | La skill de dominio de equipo que el proyecto defina. El catálogo guarda un puntero, nunca el nombre con sus atributos |
 | `Notas` | Operativo | Este catálogo, sostenido por el relevamiento vigente (sección 1) |
 | `Procedencia` | Operativo | Este archivo |
 

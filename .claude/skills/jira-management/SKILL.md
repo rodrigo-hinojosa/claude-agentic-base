@@ -9,7 +9,7 @@ Solicitud:
 
 $ARGUMENTS
 
-Lee primero la sección **Parámetros por proyecto**: esta skill es una plantilla estándar y no trae ningún tablero precargado. Antes de la primera operación en vivo, los parámetros deben estar resueltos; si alguno falta, decláralo y resuélvelo con el usuario en vez de asumir un valor.
+Lee primero la sección **Parámetros por proyecto**: ahí están el tablero y los valores con que opera esta skill. Antes de la primera operación en vivo deben estar resueltos; si alguno falta o dice `Pendiente de configurar`, decláralo y resuélvelo con el usuario en vez de asumir un valor.
 
 ## Parámetros por proyecto
 
@@ -21,9 +21,9 @@ Lee primero la sección **Parámetros por proyecto**: esta skill es una plantill
 | Estados del workflow (nombre e **id** de cada uno) | Pendiente de configurar | `listJiraStatuses` con `mode: project` y el tipo gestionado. Entrega también los estados sin issues; para lo que un issue puede hacer ahora rige `listJiraIssueTransitions` (§4) |
 | Label de gestión (si el proyecto la usa) | Pendiente de configurar | Decisión del proyecto; si se define, toda creación de esta skill la agrega |
 | Campos obligatorios de creación | Se resuelven en vivo | `getJiraIssueTypeMetaWithFields` en cada creación; la configuración del proyecto puede cambiar |
-| Assignee (si el tablero lo exige) | Pendiente de configurar | Preguntar al usuario o al catálogo del proyecto; esta skill no mantiene directorio propio |
+| Assignee (si el tablero lo exige) | Pendiente de configurar | Preguntar al usuario o al catálogo del proyecto. El `accountId` de una persona se lee en el `assignee` de un issue suyo, con `getJiraIssue` y `view: full`: la vista por defecto no lo trae. Esta skill no mantiene directorio propio |
 
-Registra los valores resueltos en la configuración del proyecto derivado (por ejemplo, un catálogo del tablero versionado en su repo), no en esta plantilla.
+Los valores se escriben en esta tabla, en el repositorio de cada proyecto.
 
 **Acceso**: servidor MCP `atlassian` (OAuth por sesión). Si una operación en vivo falla por conector sin autorizar, permisos o error de herramienta, **detente, declara la falta de acceso y ofrece redactar sobre texto pegado** como alternativa que el usuario elige (la autorización se hace con `/mcp` en Claude Code); nunca infieras el estado del tablero ni degrades en silencio.
 
@@ -57,7 +57,7 @@ Entrega un bloque listo para pegar con la plantilla estándar de trabajo de gest
 
 2. **Título**: infinitivo español sin prefijo de clave (ej. "Revisar capacidades de la licencia de pruebas del proyecto"). Para series temáticas, forma nominal "Tema — Especificidad".
 3. **Tipo**: el tipo gestionado configurado. Declara el tipo elegido y su razón, de modo que el usuario pueda corregirlo.
-4. **Labels**: propón labels del catálogo en uso del proyecto. Si propones una label que no existe en ese catálogo, **decláralo explícitamente** como label nueva; no la introduzcas en silencio.
+4. **Labels**: propón labels del catálogo en uso del proyecto. Si propones una label que no existe en ese catálogo, **decláralo explícitamente** como label nueva; no la introduzcas en silencio. Si el proyecto no usa labels, omítelas.
 5. **Criterios de aceptación y estimación**: sigue la práctica documentada del tablero del proyecto. Si el proyecto no la documentó, omítelos en la plantilla de gestión y **declara** esa omisión, advirtiendo que el trabajo de desarrollo de producto suele exigir criterios de aceptación testeables según el DoD del proyecto.
 6. Prosa en español (Chile); identificadores y comandos en inglés. Cero emojis. Nunca secretos ni datos personales.
 
@@ -94,7 +94,7 @@ Evalúa los issues que el usuario **indique explícitamente** contra el estánda
 
 1. Lee cada issue con `getJiraIssue` y `view: full`. La vista por defecto es reducida, y auditarla daría un `conforme` falso. Si Claude Code guardó la respuesta en un archivo por su tamaño, léelo entero. Si la lectura quedó incompleta, decláralo y no emitas veredicto.
 2. Por cada desvío, registra un Hallazgo: **Regla/convención** incumplida, **Ubicación** (campo o sección), **Severidad**, **Corrección sugerida** concreta.
-3. Desvíos típicos: descripción que replica el título; falta de una de las cinco secciones o secciones fuera de orden; "Próximos pasos" que no es checklist; ausencia de labels (el issue queda invisible a toda agrupación); título con prefijo de clave; criterios de aceptación o estimación contrarios a la práctica documentada del tablero.
+3. Desvíos típicos: descripción que replica el título; falta de una de las cinco secciones o secciones fuera de orden; "Próximos pasos" que no es checklist; ausencia de labels, si el proyecto las usa (el issue queda invisible a toda agrupación); título con prefijo de clave; criterios de aceptación o estimación contrarios a la práctica documentada del tablero.
 4. Si el issue **no es del tipo gestionado**, audítalo contra el estándar transversal aplicable y **declara que su tipo está fuera del alcance gestionado** por esta skill.
 5. Formato fijo:
 

@@ -99,7 +99,7 @@ Con eso la base ya funciona. Los pasos siguientes la adaptan a tu proyecto y pue
 
 5. Ratifica la constitución del proyecto con `/speckit-constitution`: la copia parte con el template sin llenar.
 6. Configura los parámetros por proyecto de las skills de Atlassian (sección "Parámetros por proyecto" en `confluence-docs/SKILL.md` y `jira-management/SKILL.md`): espacio de Confluence, proyecto y tablero de Jira, tipo de issue gestionado, labels. En la plantilla vienen como `Pendiente de configurar`.
-7. Si vas a usar el patrón plan→gate→ejecución, completa la misma sección "Parámetros por proyecto" en `agents/product-owner.md` y `agents/developer.md` (tablero de gestión, tablero secundario opcional, espacio Confluence, página de roster), y las filas de tablero del catálogo de `.claude/contracts/write-plan.md`.
+7. Si vas a usar el patrón plan→gate→ejecución, completa la misma sección "Parámetros por proyecto" en `agents/product-owner.md` (tablero de gestión, tablero secundario opcional, espacio Confluence, página de roster), las skills propias del proyecto en ese agente y en `agents/developer.md`, si las hay, y las filas de tablero del catálogo de `.claude/contracts/write-plan.md`.
 8. Si vas a usar `developer`, puebla el catálogo `skills/development-repositories/repositories.md` siguiendo su §9 (viene vacío, con procedimiento).
 9. Haz commit de lo copiado, para que el resto del proyecto también lo tenga.
 10. Opcional: elige skills de terceros. Ver "Skills de terceros".
@@ -152,7 +152,7 @@ Esta plantilla versiona **tres agentes de rol**, el patrón de gobernanza plan�
 | `developer` | Productor de planes | Abre desarrollos de punta a punta (rama, spec, commit acotado, índice); gestiona su ciclo de vida; publica solo con autorización de publicación válida |
 | `atlassian-executor` | Ejecutor | Ejecuta un plan ya sellado por hash contra el catálogo cerrado de `.claude/contracts/write-plan.md`; nunca decide contenido |
 
-`product-owner` y `developer` no ocupan un rol de un roster propio: al adoptar la plantilla en un proyecto concreto se renombran a `<rol>-<proyecto>` y se reconcilian con el roster real (regla `06-nomenclatura-agentica.md`). `atlassian-executor` no hace falta renombrarlo. Si lo haces, conserva ese comienzo, por ejemplo `atlassian-executor-acme`: el verificador lo reconoce por el nombre del archivo y es el único al que le admite escrituras. Cada uno trae su sección "Parámetros por proyecto" con los valores `Pendiente de configurar`.
+`product-owner` y `developer` conservan su nombre en cada proyecto. Renómbralos a `<rol>-<proyecto>` solo si chocan con otro agente o si tu proyecto tiene un roster propio (regla `06-nomenclatura-agentica.md`), y actualiza los archivos que los citan. `atlassian-executor` no hace falta renombrarlo. Si lo haces, conserva ese comienzo, por ejemplo `atlassian-executor-acme`: el verificador lo reconoce por el nombre del archivo y es el único al que le admite escrituras. `product-owner` trae la sección "Parámetros por proyecto" con los valores `Pendiente de configurar`; `developer` los toma de ahí y de las skills.
 
 **Esta plantilla no versiona subagentes genéricos de exploración o revisión** (tipo `revisor-codigo`, `documentador`, `arquitecto`). Si tu configuración personal de Claude Code los provee (`~/.claude-personal/agents/` o equivalente), siguen disponibles en cualquier proyecto sin que este repositorio los duplique; la regla `04-flujo-y-metodo.md` los cita por esa procedencia, declarando que no son artefactos garantizados de la plantilla.
 

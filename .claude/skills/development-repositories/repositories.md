@@ -1,6 +1,6 @@
-> **Fuente única (SSOT) operativa** de los repositorios de desarrollo y QA del proyecto dentro de este repositorio. Réplica declarada de la sección correspondiente de la fuente externa del proyecto (`Pendiente de configurar`), con procedencia por dato, conforme a `.claude/rules/09-punteros-y-replicas.md`.
+> **Fuente única (SSOT) operativa** de los repositorios de desarrollo y QA del proyecto dentro de este repositorio. Réplica declarada de la sección correspondiente de la fuente externa del proyecto (campo Fuente de la tabla), con procedencia por dato, conforme a `.claude/rules/09-punteros-y-replicas.md`.
 >
-> **Es descriptivo, no normativo**: registra qué repositorios existen, no cuál es el repositorio oficial ni qué CI/CD rige. Si esa decisión sigue abierta en el proyecto, su puntero en la fuente externa se registra aquí: `Pendiente de configurar`.
+> **Es descriptivo, no normativo**: registra qué repositorios existen, no cuál es el repositorio oficial ni qué CI/CD rige. Si esa decisión sigue abierta en el proyecto, su puntero está en el registro de decisiones del proyecto ([`SKILL.md`](SKILL.md), Parámetros por proyecto).
 >
 > **Estado: plantilla sin poblar.** Este archivo es una réplica declarada de la portación, 07-09-2026 (feature `002-portar-agentes`, ver `specs/002-portar-agentes/`). No contiene ninguna fila de datos del workspace de origen: la estructura, las reglas y las guardas se conservan; los datos los aporta cada proyecto al adoptar la skill (ver §9).
 
@@ -63,7 +63,7 @@ Ejemplo sintético de mapeo (no es dato): un componente "Frontend / Login UI" o 
 
 ## 3. `Owner` es un puntero a la skill de personas del proyecto
 
-La celda registra una referencia a la persona en la skill de dominio de personas que el proyecto defina (`Pendiente de configurar`), no su ficha. **Ningún atributo de persona entra a este catálogo**: los datos de contacto, los identificadores de cuenta y la posición organizacional viven en ese catálogo y solamente allá. Duplicarlos acá crearía una copia del roster que se desincroniza en silencio.
+La celda registra una referencia a la persona en la skill de dominio de personas que el proyecto defina, no su ficha. **Ningún atributo de persona entra a este catálogo**: los datos de contacto, los identificadores de cuenta y la posición organizacional viven en ese catálogo y solamente allá. Duplicarlos acá crearía una copia del roster que se desincroniza en silencio.
 
 El nombre que aparece en la celda es la **llave de resolución**, no un dato copiado del roster. Se lee como "resuelve contra la skill de personas del proyecto", igual que un identificador de relevamiento se lee como "resuelve contra `provenance.md`".
 
@@ -71,7 +71,7 @@ El nombre que aparece en la celda es la **llave de resolución**, no un dato cop
 
 ### 3.1 Regla de resolución del nombre
 
-1. La resolución es contra el directorio de la skill de personas del proyecto (`Pendiente de configurar`), **aceptando la forma abreviada** del nombre si ese directorio define una columna de nombre corto: esa forma es la que este catálogo usa.
+1. La resolución es contra el directorio de la skill de personas del proyecto, **aceptando la forma abreviada** del nombre si ese directorio define una columna de nombre corto: esa forma es la que este catálogo usa.
 2. **Una diferencia de forma del nombre no es divergencia de owner.** Que la fuente escriba el nombre en forma corta y el directorio en forma completa es la misma persona escrita de dos maneras.
 3. **Sí es divergencia** que la fuente nombre a alguien que no resuelve a ninguna persona del directorio. Ese caso se registra en [`divergences.md`](divergences.md).
 4. Si el owner entrante es una organización y no una persona, el puntero queda vacío y el valor se registra como texto con su marca de origen. La skill de personas es autoridad de personas, no de equipos.
@@ -152,7 +152,7 @@ Procedimiento derivado de la estructura del catálogo de origen. Cada paso deja 
 4. **Definir el mapeo componente → clase** en §2. La clase no se edita por fila: se deriva.
 5. **Resolver los owners** contra la skill de personas del proyecto y registrar la verificación en §3.2. Owners organizacionales quedan como texto con marca de origen, sin puntero (§3.1, regla 4).
 6. **Registrar las filas sin repositorio** en §6.2, si la fuente las trae.
-7. **Ajustar el conteo recomputable** al prefijo real de los repositorios, correr el comando desde la raíz y verificar que la cifra coincida con la celda **Repositorios en el catálogo**.
+7. **Ajustar el conteo recomputable** al prefijo real de los repositorios, correr el comando desde la raíz y verificar que la cifra coincida con la celda **Repositorios en el catálogo**. Quitar también las marcas `plantilla sin poblar` y `(plantilla)` del encabezado.
 8. **Registrar divergencias** en [`divergences.md`](divergences.md) desde la primera corrida de sincronizar; la tabla nunca se enmienda en silencio.
 
 Fila de ejemplo, **sintética y solo ilustrativa** — no es dato y no se copia al catálogo:

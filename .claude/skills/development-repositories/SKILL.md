@@ -6,7 +6,7 @@ allowed-tools: Read, Grep, Bash, Write, Edit, mcp__atlassian__getAccessibleAtlas
 
 # development-repositories — los repositorios de desarrollo como dominio operable
 
-> **Autoridad operativa** de los repositorios de desarrollo y QA del proyecto dentro de este repositorio. El conjunto vive en [`repositories.md`](repositories.md), que es una **réplica declarada** de la sección fuente del inventario de repositorios en la documentación del proyecto, con procedencia por dato. Cuál es esa sección fuente —espacio, página e ID— es parámetro por proyecto: `Pendiente de configurar`, y se registra en el propio catálogo.
+> **Autoridad operativa** de los repositorios de desarrollo y QA del proyecto dentro de este repositorio. El conjunto vive en [`repositories.md`](repositories.md), que es una **réplica declarada** de la sección fuente del inventario de repositorios en la documentación del proyecto, con procedencia por dato. Cuál es esa sección fuente —espacio, página e ID— es parámetro por proyecto, y se registra en el propio catálogo.
 >
 > **Esta skill no escribe código de producto.** Prepara copias de trabajo, lee su estado y crea el archivo de spec de un desarrollo. Crear la rama y commitear pertenecen al agente `developer` (`.claude/agents/developer.md`), con su traza en la portación (`specs/002-portar-agentes/`).
 >
@@ -14,7 +14,7 @@ allowed-tools: Read, Grep, Bash, Write, Edit, mcp__atlassian__getAccessibleAtlas
 
 ## Parámetros por proyecto
 
-Antes del primer uso real, el proyecto que adopte esta skill debe fijar — todos `Pendiente de configurar` en la plantilla:
+Antes del primer uso real, el proyecto que adopte esta skill debe fijar estos valores, cada uno donde indica la tabla:
 
 | Parámetro | Dónde se registra |
 | --- | --- |
@@ -23,7 +23,7 @@ Antes del primer uso real, el proyecto que adopte esta skill debe fijar — todo
 | La raíz de clones y su variable de entorno (`REPOS_ROOT`) | [`layout.md`](layout.md) |
 | El nombre del repositorio del workspace, que los scripts excluyen | [`layout.md`](layout.md) |
 | El directorio de equipo contra el que resuelven los owners | La skill de dominio de equipo que el proyecto defina — `Pendiente de configurar` |
-| El registro de decisiones del proyecto (para la pregunta por el repositorio oficial) | `Pendiente de configurar` por proyecto |
+| El registro de decisiones del proyecto (para la pregunta por el repositorio oficial) | `.claude/CLAUDE.md`, en Arquitectura y decisiones |
 
 ## 0. El catálogo es descriptivo, y no normativo
 
@@ -31,7 +31,7 @@ El catálogo registra **qué repositorios existen** hoy según la fuente. **No d
 
 En el workspace de origen, la propia sección fuente lo decía de sí misma: *"Esta tabla es un inventario observado, no una declaración de oficialidad."* El criterio viaja con la plantilla aunque la frase sea de allá.
 
-**Ante una pregunta por el repositorio oficial o por el CI/CD vigente, ningún modo responde con el catálogo.** La respuesta remite al registro de decisiones del proyecto (`Pendiente de configurar`); si la decisión no está tomada, se declara abierta con ese puntero.
+**Ante una pregunta por el repositorio oficial o por el CI/CD vigente, ningún modo responde con el catálogo.** La respuesta remite al registro de decisiones del proyecto (ver Parámetros por proyecto); si la decisión no está tomada, se declara abierta con ese puntero.
 
 ## 1. Determinar el modo
 
@@ -82,7 +82,7 @@ El mismo cuidado rige sobre los ceros de los archivos. En una plantilla recién 
 
 ### 3.3 La pregunta que el catálogo no responde
 
-Ante *"cuál es el repositorio oficial"* o *"qué CI/CD rige"*, el modo **no** enumera repositorios. Remite al registro de decisiones del proyecto (`Pendiente de configurar`), y si la decisión no está tomada, la declara abierta.
+Ante *"cuál es el repositorio oficial"* o *"qué CI/CD rige"*, el modo **no** enumera repositorios. Remite al registro de decisiones del proyecto, y si la decisión no está tomada, la declara abierta.
 
 Vale también para sus variantes: cuál es el repositorio "principal", cuál el "correcto" para un componente nuevo, o qué pipeline "hay que usar". La forma de la pregunta cambia y la decisión abierta es la misma.
 
@@ -223,7 +223,7 @@ listConfluenceContentVersions(cloudId, contentId="<ID de la página fuente>", li
 getConfluenceContent(cloudId, contentId="<ID de la página fuente>", detail="full")     -> cuerpo
 ```
 
-El ID de la página fuente es parámetro por proyecto (`Pendiente de configurar`, registrado en [`repositories.md`](repositories.md)).
+El ID de la página fuente es parámetro por proyecto, registrado en [`repositories.md`](repositories.md).
 
 **El orden evita declarar una versión que nadie leyó.** Si alguien edita la página entre ambas lecturas, el reporte queda con la versión anterior y la corrida siguiente detecta el cambio. Al revés, el reporte citaría la versión nueva sobre un cuerpo viejo, y esa edición no se detectaría.
 
@@ -268,7 +268,7 @@ Si los encabezados esperados no aparecen, el modo cae en el tercer resultado y l
 
 **Una diferencia de forma del nombre del owner no es divergencia.** Que la fuente escriba una forma abreviada del nombre y el directorio de equipo registre el nombre completo es la misma persona escrita de dos maneras. Reportarlo produciría una divergencia falsa en cada corrida sobre filas correctas.
 
-**Sí es divergencia que la fuente nombre a alguien que no resuelve contra el directorio de equipo del proyecto** (la skill de dominio que el proyecto defina — `Pendiente de configurar`), y el catálogo no absorbe ese nombre. La regla completa de resolución está en [`repositories.md`](repositories.md) §3.1.
+**Sí es divergencia que la fuente nombre a alguien que no resuelve contra el directorio de equipo del proyecto** (la skill de dominio que el proyecto defina), y el catálogo no absorbe ese nombre. La regla completa de resolución está en [`repositories.md`](repositories.md) §3.1.
 
 ### 6.6 Contrastar, registrar y aplicar son tres actos distintos
 
@@ -292,7 +292,7 @@ La forma del reporte la fijan las tablas de §6.2 y §6.3; un ejemplo con diverg
 
 - **El catálogo es la autoridad operativa y no se deriva en vivo.** Ir a la fuente en cada consulta está prohibido; solo sincronizar la lee.
 - **No decide divergencias.** Las presenta con ambos valores y su ubicación.
-- **No aloja datos de personas.** El owner es un puntero al directorio de equipo que el proyecto defina (`Pendiente de configurar`), que es su autoridad única.
+- **No aloja datos de personas.** El owner es un puntero al directorio de equipo que el proyecto defina, que es su autoridad única.
 - **No crea tickets.** Eso pertenece a `jira-management`, con su propio gate.
 - **No escribe en Confluence.** Producir o publicar documentación del proyecto pertenece a `confluence-docs`.
 - **Ningún vacío se rellena con inferencia.** Se marca `Pendiente`, `Por confirmar` o `Sin información registrada`, con el nombre de lo que falta.
@@ -375,7 +375,7 @@ Una herramienta con una sola aparición está nombrada **solo en el frontmatter*
 | Borrar clones, descartar cambios, reescribir historia publicada | Nadie: está fuera de alcance por diseño |
 | Crear o mover tickets en el tablero | `jira-management` |
 | Producir o publicar documentación en Confluence | `confluence-docs` |
-| Resolver los datos de una persona | El directorio de equipo que el proyecto defina (`Pendiente de configurar`), que es su autoridad única |
+| Resolver los datos de una persona | El directorio de equipo que el proyecto defina, que es su autoridad única |
 | Decidir cuál es el repositorio oficial ni qué CI/CD rige | El proyecto, en su registro de decisiones; mientras no esté tomada, es una decisión abierta |
 | Resolver una divergencia entre catálogo y fuente | Una persona, tras leer el reporte |
 | Auditar los repositorios contra el hosting | Fuera de alcance; vuelve por su propia spec |

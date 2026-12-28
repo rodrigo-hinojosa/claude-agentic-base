@@ -29,7 +29,7 @@ Este contrato es la **autoridad única** de estas cuatro entidades (consolidadas
 
 Cerrado. Una operación cuyo par sistema+herramienta no está aquí se rehúsa, aunque el plan la traiga con marca de aprobación válida — el hijo reporta el motivo y no ejecuta.
 
-Las filas son **plantilla**: los identificadores de tablero y sus invariantes son parámetros por proyecto (se configuran al adoptar la plantilla, junto con los parámetros de las skills citadas). Los mecanismos de cada fila no cambian.
+Los identificadores de tablero y sus invariantes son parámetros por proyecto: se escriben en esta tabla, junto con los de las skills citadas. Los mecanismos de cada fila no cambian.
 
 | Sistema | Herramientas admitidas | Invariantes que el plan porta | Fuente citada |
 | --- | --- | --- | --- |

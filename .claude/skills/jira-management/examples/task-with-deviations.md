@@ -13,7 +13,7 @@ Caso de prueba del modo auditar. Contiene desvíos **conocidos de antemano**; au
 3. **Falta la sección Contexto** — el orden fijo de cinco secciones está incompleto.
 4. **Secciones fuera de orden** — Entregable aparece antes que Alcance.
 5. **"Próximos pasos" no es checklist** — va como lista con viñetas, no con casillas.
-6. **Sin labels** — el issue queda invisible a toda agrupación del tablero.
+6. **Sin labels**, en un tablero que las usa — el issue queda invisible a toda agrupación del tablero.
 7. **Criterios de aceptación y estimación indebidos** — contrarios a la omisión declarada de la plantilla de gestión.
 
 ---

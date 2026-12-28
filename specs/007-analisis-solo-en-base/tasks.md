@@ -44,10 +44,10 @@
 
 **Independent Test**: en una copia completa de la base, borrar un análisis, luego todos, y luego alterar el commit de uno. Los tres casos fallan (`quickstart.md` §4).
 
-- [ ] T007 [US3] Agregar a `.claude/third-party-skills/tests/test_third_party_skills.py` las pruebas de la exigencia en la base: borrar por separado el análisis de una versión vigente, una anterior, una retirada y una skill excluida; borrar todos; borrar la carpeta; alterar skill, commit y huella; y un hallazgo grave sin aceptar. Cada una nombra el archivo. Ya deben pasar: comprobar que fallan si el script trata la carpeta como proyecto (FR-007, FR-010)
-- [ ] T008 [US3] Agregar a `.claude/third-party-skills/tests/test_third_party_skills.py` la prueba de que `refresh` en la base no borra análisis ni lo anuncia, y ajustar `test_warns_about_what_would_be_lost`, la única prueba de la 006 que cambia (D12). Deben fallar
-- [ ] T009 [US3] Implementar FR-019 en `.claude/scripts/third-party-skills.py`: en la base, `refresh` agrega y reemplaza análisis, pero no borra ninguno (D8)
-- [ ] T010 [US3] Correr `specs/007-analisis-solo-en-base/quickstart.md` §4 en un clon temporal con los once análisis reales (SC-003). Registrar el resultado en `specs/007-analisis-solo-en-base/evidence.md` y commitear con `feat: conservar los análisis de la base al traer el catálogo`
+- [X] T007 [US3] Agregar a `.claude/third-party-skills/tests/test_third_party_skills.py` las pruebas de la exigencia en la base: borrar por separado el análisis de una versión vigente, una anterior, una retirada y una skill excluida; borrar todos; borrar la carpeta; alterar skill, commit y huella; y un hallazgo grave sin aceptar. Cada una nombra el archivo. Ya deben pasar: comprobar que fallan si el script trata la carpeta como proyecto (FR-007, FR-010)
+- [X] T008 [US3] Agregar a `.claude/third-party-skills/tests/test_third_party_skills.py` la prueba de que `refresh` en la base no borra análisis ni lo anuncia, y ajustar `test_warns_about_what_would_be_lost`, la única prueba de la 006 que cambia (D12). Deben fallar
+- [X] T009 [US3] Implementar FR-019 en `.claude/scripts/third-party-skills.py`: en la base, `refresh` agrega y reemplaza análisis, pero no borra ninguno (D8)
+- [X] T010 [US3] Correr `specs/007-analisis-solo-en-base/quickstart.md` §4 en un clon temporal con los once análisis reales (SC-003). Registrar el resultado en `specs/007-analisis-solo-en-base/evidence.md` y commitear con `feat: conservar los análisis de la base al traer el catálogo`
 
 **Checkpoint**: la base no puede perder un análisis sin que la validación falle. Detenerse y reportar.
 

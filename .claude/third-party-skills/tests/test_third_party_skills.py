@@ -1981,9 +1981,9 @@ class Refresh(Project):
         self.unchanged(3, "refresh", "--from", self.base, text=(
             "más antiguo", "alpha v1", "se perder", "delta", "tu selección"))
         (self.state / "reviews/propio.md").write_text("nota")
+        before = self.snapshot(self.state / "reviews")
         self.expect(0, "refresh", "--from", self.base, "--yes")
-        self.assertEqual(sorted(path.name for path in (self.state / "reviews").iterdir()), sorted([
-            f"alpha-{self.new[:7]}.md", f"beta-{self.new[:7]}.md", "gamma-ddddddd.md", "propio.md"]))
+        self.assertEqual(self.snapshot(self.state / "reviews"), before)
 
     def test_shows_every_change_in_a_known_version(self):
         self.incoming["source"]["repository"] = "https://github.com/otra/base"
@@ -2076,6 +2076,86 @@ class Refresh(Project):
                 path.write_bytes(content)
 
         self.assertGreaterEqual(self.interrupt("refresh", "--from", self.base, "--yes", prepare=restore), 6)
+
+    def test_the_base_never_loses_a_review(self):
+        """Trae los nuevos y los corregidos. Los que el otro catálogo no cita quedan, y el plan no los nombra."""
+        self.evolve()
+        self.incoming["skills"][0]["versions"].pop()
+        self.incoming["skills"].pop(3)
+        state = self.base / ".claude/third-party-skills"
+        (state / "catalog.json").write_text(json.dumps(self.incoming))
+        left = [f"alpha-{self.old[:7]}.md", "delta-eeeeeee.md"]
+        for name in left:
+            (state / "reviews" / name).unlink()
+        corrected = f"beta-{self.new[:7]}.md"
+        (state / "reviews" / corrected).write_text((state / "reviews" / corrected).read_text() + "Corregido.\n")
+        output = self.unchanged(3, "refresh", "--from", self.base, text=corrected)
+        before = self.snapshot(self.state / "reviews")
+        self.expect(0, "refresh", "--from", self.base, "--yes")
+        after = self.snapshot(self.state / "reviews")
+        self.assertEqual(sorted(set(after) - set(before)), ["alpha-8888888.md", "epsilon-7777777.md"])
+        self.assertEqual([name for name in before if after.get(name) != before[name]], [corrected])
+        for name in left:
+            self.assertNotIn(name, output)
+            self.assertIn(name, after)
+        self.unchanged(0, "refresh", "--from", self.base, text="al día")
+
+
+class Kept(Project):
+    """La base exige el análisis de cada versión, esté vigente o no, y el de cada skill excluida."""
+
+    def setUp(self):
+        super().setUp()
+        self.files = {"vigente": f"alpha-{self.new[:7]}.md", "anterior": f"alpha-{self.old[:7]}.md",
+                      "de otra skill": f"beta-{self.new[:7]}.md", "retirada": "delta-eeeeeee.md",
+                      "excluida": "gamma-ddddddd.md"}
+        self.unchanged(0, "validate", text="es la base")
+
+    def rejected(self, *expected):
+        """`validate` nombra cada incumplimiento, y ningún comando instala con ese catálogo."""
+        output = self.unchanged(1, "validate", text=("es la base", *expected))
+        self.assertEqual(output.splitlines()[-1], f"No conforme: {len(expected)} incumplimientos")
+        self.unchanged(1, "install", "beta", "--yes", text="validate")
+
+    def test_every_review_is_required(self):
+        reviews = self.state / "reviews"
+        self.assertEqual(sorted(self.files.values()), sorted(path.name for path in reviews.iterdir()))
+        for name, file in self.files.items():
+            with self.subTest(name):
+                content = (reviews / file).read_bytes()
+                (reviews / file).unlink()
+                self.rejected(f"reviews/{file}: no existe")
+                (reviews / file).write_bytes(content)
+
+    def test_losing_them_all_does_not_make_it_a_project(self):
+        reviews = self.state / "reviews"
+        missing = [f"reviews/{file}: no existe" for file in self.files.values()]
+        for path in list(reviews.iterdir()):
+            path.unlink()
+        self.rejected(*missing)
+        reviews.rmdir()
+        self.rejected(*missing)
+
+    def test_every_review_must_match_its_version(self):
+        changes = {
+            "Skill": lambda text, version: text.replace("- **Skill**: ", "- **Skill**: otra-"),
+            "Commit": lambda text, version: text.replace(f"**: {version['commit']}", "**: " + "0" * 40),
+            "Huella": lambda text, version: text.replace(version["fingerprint"], "0" * 64),
+            "H1": lambda text, version: text.replace("| Media |", "| Grave |"),
+        }
+        versions = {version["review"]: version for skill in self.catalog["skills"] for version in skill["versions"]}
+        for name, file in self.files.items():
+            path, version = self.state / "reviews" / file, versions.get(f"reviews/{file}")
+            for label, change in changes.items():
+                # Sin versión no hay commit, huella ni riesgos que comparar. Una retirada no se instala.
+                if label != "Skill" and (not version or label == "H1" and version["status"] == "retired"):
+                    continue
+                with self.subTest(name, change=label):
+                    content = path.read_text()
+                    path.write_text(change(content, version))
+                    self.assertNotEqual(path.read_text(), content)
+                    self.rejected(f"reviews/{file}: {label} ")
+                    path.write_text(content)
 
 
 class Adopted(Project):

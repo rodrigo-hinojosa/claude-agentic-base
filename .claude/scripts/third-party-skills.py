@@ -1614,7 +1614,8 @@ def refresh(options):
             old = None
             broken = stop
         texts = {file: received(file) for file in sorted(cited_reviews(new))}
-        dropped = sorted(cited_reviews(old) - set(texts)) if old else []
+        # La base conserva todo análisis publicado: hay proyectos que siguen en versiones anteriores.
+        dropped = sorted(cited_reviews(old) - set(texts)) if old and not is_base() else []
         stored = {file: read_text(in_state(file)) for file in (*texts, *dropped, "catalog.json")}
         rewritten = [file for file in texts if stored[file] not in (None, texts[file])]
         if old == new and all(stored[file] == text for file, text in texts.items()):

@@ -13,13 +13,14 @@ Configuración reutilizable de Claude Code en **dos carpetas**: `.claude/` (regl
 | Ruta | ¿Git? | Qué hace |
 | --- | --- | --- |
 | `.claude/CLAUDE.md` | Sí | Plantilla de contexto y estándares del proyecto (reemplaza los `[marcadores]`) |
-| `.claude/settings.json` | Sí | Permisos del proyecto (allow/ask/deny), compartidos con el equipo. Incluye las reglas de Atlassian |
+| `.claude/settings.json` | Sí | Permisos del proyecto (allow/ask/deny), compartidos con el equipo. Incluye las reglas de Atlassian y los límites de las skills de terceros |
 | `.claude/settings.local.json.example` | Sí | Ejemplo de overrides personales (copiar a `settings.local.json`) |
-| `.claude/rules/` | Sí | Diez reglas 00-09: lenguaje y formato, anti-alucinación, documentación y entregables, seguridad, flujo y método, ramas y flujo SDD, nomenclatura agéntica, continuidad y contexto, interacción y decisiones, punteros y réplicas |
+| `.claude/rules/` | Sí | Once reglas 00-10: lenguaje y formato, anti-alucinación, documentación y entregables, seguridad, flujo y método, ramas y flujo SDD, nomenclatura agéntica, continuidad y contexto, interacción y decisiones, punteros y réplicas, skills de terceros |
 | `.claude/skills/` | Sí | Estándar transversal: `confluence-docs`, `jira-management`, `visual-docs`, `development-repositories`; motor SDD `speckit-*` más `speckit-git-commit` |
 | `.claude/agents/` | Sí | Los tres agentes de rol del patrón plan→gate→ejecución: `product-owner`, `developer`, `atlassian-executor` |
 | `.claude/contracts/` | Sí | Autoridad runtime del patrón de escritura gobernada: `write-plan.md` (plan sellado por hash) y `publish-authorization.md` (autorización de push por rama) |
-| `.claude/scripts/` | Sí | `check-atlassian-tools.py`: comprueba que la conexión, los permisos y las herramientas de Atlassian que declaran skills y agentes calcen con MCP v2 |
+| `.claude/scripts/` | Sí | `check-atlassian-tools.py`: comprueba que la conexión, los permisos y las herramientas de Atlassian que declaran skills y agentes calcen con MCP v2. `third-party-skills.py`: instala y mantiene las skills de terceros |
+| `.claude/third-party-skills/` | Sí | Catálogo de skills de terceros, con el análisis de seguridad de cada una. No trae su contenido |
 | `.claude/output-styles/` | Sí | Estilos `socio-estrategico` y `redaccion-producto` |
 | `.claude/commands/` | Sí | README: formato de comandos heredado (se recomienda skills) |
 | `.claude/workflows/` | Sí | README: cómo se generan y guardan los dynamic workflows |
@@ -38,32 +39,32 @@ Configuración reutilizable de Claude Code en **dos carpetas**: `.claude/` (regl
 
 ## Instalación en un proyecto nuevo
 
-Requisitos: Claude Code 2.1.352 o posterior (`claude --version`), Python 3 y una cuenta de Atlassian con acceso a tu sitio. Si tu proyecto ya usa esta base con Atlassian MCP v1, sigue "Migrar una copia desde MCP v1".
+Requisitos: Claude Code 2.1.352 o posterior (`claude --version`), Git y Python 3.9 o posterior. Para usar Jira o Confluence, también una cuenta de Atlassian con acceso a tu sitio. Si tu proyecto ya usa esta base con Atlassian MCP v1, sigue "Migrar una copia desde MCP v1".
 
-En la raíz de un repo nuevo:
+En la raíz de un repo nuevo. La base tiene que ser un clon de git, y se copia su último commit:
 
 ```bash
-# Ajusta la ruta a donde dejaste esta base
+# Ajusta la ruta a donde quieres tener esta base, y clónala si aún no la tienes
 BASE=~/ruta/a/claude-agentic-base
+git clone https://github.com/rodrigo-hinojosa/claude-agentic-base.git "$BASE"
 
-cp -R $BASE/.claude $BASE/.specify ./
-cp $BASE/.mcp.json $BASE/.worktreeinclude ./
+# Copia solo lo que la base tiene en git: sin configuración local ni skills de terceros instaladas.
+git -C "$BASE" archive HEAD .claude .specify .mcp.json .worktreeinclude | tar -xf -
 
-# Quita los overrides locales de quien mantiene la base, si los copiaste: pueden aprobar servidores MCP sin preguntar.
-rm -f ./.claude/settings.local.json
+# Si la base tenía skills de terceros elegidas, tu proyecto parte sin ellas.
+rm -f ./.claude/third-party-skills/selection.json ./.claude/skills/.gitignore
 
-# Deja spec-kit sin estado de esta base: puntero de feature y constitución propia.
-rm -f ./.specify/feature.json
+# Tu proyecto parte con la constitución sin llenar, no con la de esta base.
 cp ./.specify/templates/constitution-template.md ./.specify/memory/constitution.md
 
 # Suma las exclusiones de la base a tu .gitignore, o lo crea si no existe.
-{ echo; cat $BASE/.gitignore; } >> ./.gitignore
+{ echo; cat "$BASE/.gitignore"; } >> ./.gitignore
 
 # Opcional: overrides locales. El ejemplo deja correr `docker compose up` sin preguntar; ajústalo antes de usarlo.
 # cp ./.claude/settings.local.json.example ./.claude/settings.local.json
 ```
 
-Luego:
+Con eso la base ya funciona. Los pasos siguientes la adaptan a tu proyecto y puedes hacerlos de a poco. Sin Atlassian, omite el 4, el 6 y el 7.
 
 1. Edita `.claude/CLAUDE.md` y reemplaza los `[marcadores]`. O ejecuta `/init` para que Claude proponga un borrador a partir del código y refínalo.
 2. Ajusta los permisos de `.claude/settings.json` según tu stack. En `allow` (git de solo lectura) usa formas exactas: un comodín amplía lo que corre sin preguntar. En `ask` (commit y push) usa el comodín final, porque una regla sin `*` calza solo con el comando exacto y `Bash(git push)` no cubre `git push origin main`. El bloque `deny` de lectura de secretos es universal y conviene mantenerlo. Las reglas `mcp__atlassian__*` acompañan a la conexión: consérvalas mientras uses Atlassian.
@@ -89,6 +90,8 @@ Luego:
 6. Configura los parámetros por proyecto de las skills de Atlassian (sección "Parámetros por proyecto" en `confluence-docs/SKILL.md` y `jira-management/SKILL.md`): espacio de Confluence, proyecto y tablero de Jira, tipo de issue gestionado, labels. En la plantilla vienen como `Pendiente de configurar`.
 7. Si vas a usar el patrón plan→gate→ejecución, completa la misma sección "Parámetros por proyecto" en `agents/product-owner.md` y `agents/developer.md` (tablero de gestión, tablero secundario opcional, espacio Confluence, página de roster), y las filas de tablero del catálogo de `.claude/contracts/write-plan.md`.
 8. Si vas a usar `developer`, puebla el catálogo `skills/development-repositories/repositories.md` siguiendo su §9 (viene vacío, con procedimiento).
+9. Haz commit de lo copiado, para que el resto del proyecto también lo tenga.
+10. Opcional: elige skills de terceros. Ver "Skills de terceros".
 
 Verifica dentro de una sesión de Claude Code:
 
@@ -98,7 +101,7 @@ Verifica dentro de una sesión de Claude Code:
 - `/mcp` → `atlassian` figura como conectado.
 - `/config` → **Output style** → `Socio estratégico` y `Redacción de producto` seleccionables.
 
-> Reinicia Claude Code tras copiar las carpetas para que detecte los directorios nuevos.
+> Reinicia Claude Code tras copiar las carpetas para que detecte los directorios nuevos. La primera vez pregunta si confías en la carpeta: hasta que aceptes, no carga `CLAUDE.md` ni las reglas.
 
 ---
 
@@ -119,6 +122,8 @@ La invocación `/<nombre>` proviene del nombre del directorio (`skills/visual-do
 Las skills de Atlassian usan el servidor `atlassian` de `.mcp.json` y declaran sus parámetros por proyecto como `Pendiente de configurar`. Los permisos y la verificación están en "Conexión con Atlassian".
 
 Las skills utilitarias (`/ticket`, `/resumen`, `/documentar`, `/bitacora`, `/decision`) no viven en esta base: si existen en la configuración personal de quien trabaja, las reglas las citan solo como **atajo opcional** — su ausencia no exime de cumplir el formato de `confluence-docs/templates.md` y su presencia no lo reemplaza (regla `06-nomenclatura-agentica.md`, Excepciones).
+
+Hay además un catálogo de skills de otros autores que se instalan a pedido. Ver "Skills de terceros".
 
 ### Flujo SDD (spec-kit)
 
@@ -141,6 +146,110 @@ Esta plantilla versiona **tres agentes de rol**, el patrón de gobernanza plan�
 **Esta plantilla no versiona subagentes genéricos de exploración o revisión** (tipo `revisor-codigo`, `documentador`, `arquitecto`). Si tu configuración personal de Claude Code los provee (`~/.claude-personal/agents/` o equivalente), siguen disponibles en cualquier proyecto sin que este repositorio los duplique; la regla `04-flujo-y-metodo.md` los cita por esa procedencia, declarando que no son artefactos garantizados de la plantilla.
 
 Invócalos por lenguaje natural ("usa el agente developer para abrir el desarrollo de ABC-123") o con `@`.
+
+---
+
+## Skills de terceros
+
+La base trae un catálogo de once skills de otros autores. Ninguna viene instalada: eliges las que necesitas y se descargan desde su repositorio original, en la versión que se analizó. Su contenido no entra al git de tu proyecto, solo tu selección.
+
+- Versiones, licencias y avisos: [catálogo](.claude/third-party-skills/catalog.json), o el comando `show`.
+- Cuál usar para un pedido visual y cómo conviven con spec-kit: [regla 10](.claude/rules/10-skills-de-terceros.md).
+
+Requisitos: Git, Python 3.9 o posterior e internet. Se probó en macOS. En Linux no se ha probado.
+
+### Elegir e instalar
+
+En tu terminal, desde la raíz del proyecto:
+
+```bash
+python3 .claude/scripts/third-party-skills.py list                     # las once, con su peso
+python3 .claude/scripts/third-party-skills.py show webapp-testing      # requisitos, envíos de datos y avisos
+python3 .claude/scripts/third-party-skills.py install webapp-testing   # muestra el plan y pregunta antes de instalar
+```
+
+1. Revisa el plan y responde `s`. Acepta varios nombres, o `--all`.
+2. Instala tú los requisitos que muestra la ficha. El script avisa cuáles no encuentra, pero no los instala. Si dice "no comprobado", no tiene cómo saberlo, aunque ya esté instalado.
+
+   Los de `webapp-testing` se instalan así. Chromium ocupa unos 500 MB en una carpeta compartida, fuera del proyecto:
+
+   ```bash
+   python3 -m venv .venv && source .venv/bin/activate
+   python3 -m pip install playwright && python3 -m playwright install chromium
+   ```
+
+3. Abre una sesión nueva de Claude Code en el proyecto y usa la skill. Para `webapp-testing`, ábrela desde esa misma terminal, con el entorno activo:
+
+   ```text
+   /webapp-testing Crea una página con un botón que cambie un texto, comprueba que funciona y guarda una captura en esta carpeta
+   ```
+
+4. Haz commit de los dos archivos que cambió el script: `.claude/third-party-skills/selection.json` y `.claude/skills/.gitignore`.
+
+No edites una skill instalada, porque `verify` la marcaría como modificada. Si un aviso habla de cambiar algo, como una ruta, dilo en tu pedido.
+
+Cuatro skills se usan solo cuando escribes su comando: `/anatomy`, `/archify`, `/skill-creator` y `/test-driven-development`. Las demás también las puede usar el agente cuando calzan con tu pedido.
+
+**Si ya tienes una por otra vía**, como un plugin, una skill personal o claude.ai, el script avisa y la omite en tu computador. Para instalarla igual, agrega `--include-duplicates`. Necesita `claude` en el PATH para revisar los plugins; si no, dice "no comprobado". Las personales las busca en `CLAUDE_CONFIG_DIR`, o en `~/.claude` si no la defines: si usas perfiles, define esa variable antes de instalar.
+
+`.claude/skills` debe ser una carpeta común. Si es un enlace, el script no instala nada.
+
+### Mantener
+
+| Para | Comando |
+| --- | --- |
+| Instalar las del proyecto después de clonarlo | `install` |
+| Comprobar que nadie las cambió y que siguen vigentes | `verify` |
+| Traer el catálogo vigente, desde el repositorio publicado de la base | `refresh`, o `refresh --from <carpeta>` para usar tu clon |
+| Pasar a la versión vigente del catálogo | `update`, o `update <skill>` |
+| Quitar una | `remove <skill>` |
+
+Todos van después de `python3 .claude/scripts/third-party-skills.py`. `install`, `update`, `remove` y `refresh` muestran el plan y preguntan. Sin una terminal que responda, no cambian nada y piden `--yes`. Si cambiaste a mano una skill instalada, `update` y `remove` no la tocan, salvo que agregues `--discard-changes`.
+
+Para actualizar: `refresh`, que muestra en su plan qué cambia, luego `update` y `verify`. Al final haz commit. `refresh` cambia `catalog.json` y `reviews/`; los demás, los mismos dos archivos que al instalar.
+
+| Código | Significado |
+| --- | --- |
+| 0 | Hecho, o todo conforme |
+| 1 | Hay algo que corregir; lo indica |
+| 2 | No se pudo completar, por ejemplo sin red, o el comando está mal escrito. No quedó ningún cambio |
+| 3 | Falta confirmar. No cambió nada |
+
+**Sin red o en la nube.** Al clonar, las skills no están hasta que corras `install`, que necesita internet. Lo mismo vale para una sesión de Claude Code en la nube.
+
+### Qué cubre la seguridad y qué no
+
+Cada versión se analizó antes de entrar al catálogo, y el script comprueba que lo descargado sea exactamente eso. El análisis de cada una está en `.claude/third-party-skills/reviews/`. Conviene saber:
+
+- **Lo que una skill descarga al usarse no se analizó por dentro.** La ficha dice qué es y en qué versión. Tampoco los requisitos que instalas tú.
+- **Un retiro no te avisa solo.** Si aparece un problema, la ficha se marca como retirada en la base. Te enteras al correr `refresh` y `verify`. Si pasa, usa `update` para pasar a la versión vigente, o `remove` si no hay otra.
+- **Los límites rigen solo dentro de Claude Code**, y están en `.claude/settings.json`. No alcanzan a un plugin que traiga la misma skill, a las skills de claude.ai ni a tu propia terminal.
+- **Las confirmaciones reconocen formas conocidas de cada comando.** Escrito de otra manera podría pasar sin preguntar. La regla 10 dice qué está bloqueado y qué es solo una instrucción.
+
+La base cambia tres cosas en todas las sesiones de Claude Code del proyecto, uses o no estas skills: `pip` instala solo dentro de un entorno virtual; `npm run share`, con el que HyperFrames publica un video, pide confirmación; y `npx skills`, que instala skills sin revisar, está bloqueado. Para cambiar la primera en tu computador, define `"PIP_REQUIRE_VIRTUALENV": "0"` en el bloque `env` de `.claude/settings.local.json`.
+
+**Datos de uso de HyperFrames.** Vienen apagados. Para enviarlos a su fabricante, define `"HYPERFRAMES_NO_TELEMETRY": "0"` en ese mismo bloque. Fuera de Claude Code no están apagados: define `HYPERFRAMES_NO_TELEMETRY=1` en tu terminal antes de usar el programa.
+
+### Sumar el catálogo a un proyecto que ya usa la base
+
+Si tu proyecto no tiene la carpeta `.claude/third-party-skills/`, tampoco tiene `refresh`: esa primera vez el catálogo se trae como una fusión. Si la URL de `.mcp.json` contiene `/v1/`, no sigas estos pasos: "Migrar una copia desde MCP v1" trae también el catálogo. Parte en una rama nueva y sin cambios pendientes:
+
+```bash
+# Desde la raíz de tu proyecto; BASE es tu clon de esta base, actualizado
+BASE=~/ruta/a/claude-agentic-base
+
+git fetch "$BASE" main
+git diff c30b88d FETCH_HEAD -- .claude ':(exclude).claude/third-party-skills/tests' | git apply --3way
+```
+
+`c30b88d` es la última versión sin catálogo. Si hay conflictos, `git apply` termina con código 1 y aplica el resto. Lo normal es que aparezcan en `.claude/settings.json`: conserva tus permisos y agrega los bloques `env` y `skillOverrides` y las reglas nuevas de `ask` y `deny`. Si ya tenías un bloque `env`, une los dos en uno. Cuando los resuelvas:
+
+```bash
+git diff FETCH_HEAD -- .claude/settings.json              # debe mostrar solo tus propios cambios
+python3 .claude/scripts/third-party-skills.py validate    # debe terminar con "Conforme"
+```
+
+`validate` no revisa `ask` ni `deny`, y de esas reglas dependen las confirmaciones. Por eso importa leer ese `git diff`. Después haz commit, integra la rama y sigue en "Elegir e instalar".
 
 ---
 
@@ -197,7 +306,7 @@ Tu copia usa v1 si la URL de `.mcp.json` contiene `/v1/`. [Atlassian anuncia](ht
    BASE=~/ruta/a/claude-agentic-base
 
    git fetch "$BASE" main
-   git diff e980fed FETCH_HEAD -- .claude .mcp.json | git apply --3way
+   git diff e980fed FETCH_HEAD -- .claude .mcp.json ':(exclude).claude/third-party-skills/tests' | git apply --3way
    ```
 
    Si hay conflictos, termina con código 1 y aplica el resto: es lo esperado. Si dice `does not exist in index`, no aplicó nada, porque falta un archivo con su nombre original.
@@ -207,12 +316,12 @@ Tu copia usa v1 si la URL de `.mcp.json` contiene `/v1/`. [Atlassian anuncia](ht
    | Archivo | Qué conservar de tu copia |
    | --- | --- |
    | `.mcp.json` | Tus otros servidores. El bloque `atlassian` queda igual al de `$BASE/.mcp.json` |
-   | `.claude/settings.json` | Tus permisos, junto a las reglas `mcp__atlassian__*` nuevas |
+   | `.claude/settings.json` | Tus permisos, junto a las reglas nuevas y los bloques `env` y `skillOverrides` |
    | `SKILL.md` de `confluence-docs`, `jira-management` y `development-repositories` | La sección "Parámetros por proyecto" |
    | `.claude/agents/`, los tres | Los parámetros y el campo `name`. Sin `mcpServers`: esa clave le entrega al agente el servidor completo |
    | `.claude/contracts/write-plan.md` | Los identificadores de tus tableros |
    | `visual-docs/SKILL.md`, `jql-traps.md` y `provenance.md` y `examples/` de `development-repositories` | Nada, salvo que los hayas editado |
-   | `.claude/scripts/check-atlassian-tools.py` | Es nuevo |
+   | `.claude/scripts/` y `.claude/third-party-skills/` | Son nuevos |
 
 4. Corre `git diff --check`, que avisa si quedó una marca de conflicto, y el verificador sin red. Con código 1, corrige lo que liste; por cada nombre de v1 indica su reemplazo.
 5. Vuelve a renombrar los agentes si corresponde y haz el commit con `git add -A`.
@@ -228,7 +337,7 @@ Si tienes un plan de escritura aprobado con v1 y sin ejecutar, prepáralo de nue
 - **Idioma:** fija `"language": "spanish"` en `~/.claude/settings.json` (tu config personal) para responder en español por defecto.
 - **Sin emojis:** reforzado en las reglas y los output styles; los commits salen sin emojis ni atribución automática (`attribution` vacío en tu `settings.json` personal).
 - **Anti-alucinación:** `rules/01-prevencion-alucinaciones.md` exige distinguir hecho de inferencia y citar fuentes.
-- **Permisos en tres niveles:** lectura e inspección en `allow`; commit, push y escrituras en Atlassian en `ask`; lectura de secretos y borrado en Atlassian en `deny`. `deny` siempre gana. Otras acciones con efecto (instalar dependencias, borrar) no traen regla: agrégalas a `ask` según tu stack.
+- **Permisos en tres niveles:** lectura e inspección en `allow`; commit, push y escrituras en Atlassian en `ask`; lectura de secretos y borrado en Atlassian en `deny`. Las skills de terceros suman sus propias reglas en `ask` y `deny`. `deny` siempre gana. Otras acciones con efecto (instalar dependencias, borrar) no traen regla: agrégalas a `ask` según tu stack.
 - **Reglas duras vs. guía:** lo que debe bloquearse de verdad va en `settings.json` (`permissions.deny`) o en hooks; `CLAUDE.md` y las reglas son contexto que orienta, no una capa de cumplimiento forzado.
 - **El output style es opcional:** actívalo con `/config` → **Output style** (la selección se guarda en `.claude/settings.local.json`), o con la clave `outputStyle` en `settings.json`. Desde v2.1.269 también puedes usar `/output-style <estilo>`.
 

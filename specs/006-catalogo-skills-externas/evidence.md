@@ -183,6 +183,15 @@ El dueño dejó decidido:
 | T045 | La página del editor también puede enviar datos, y el registro de Node no la ve | Abrirla en un Chrome aparte sin salida a internet y leer lo que intentó | Así nada sale aunque falle el control |
 | T045 | El módulo podía solo registrar, o además cortar | Cortar todo destino fuera de una lista de cuatro | Un envío habría quedado registrado sin llegar a salir |
 | T046 | Las confirmaciones cubrían el lanzador, no `npx hyperframes@0.10.76` ni `npm run share`, que trae cada video nuevo | Agregar 10 reglas `ask` y 4 `deny` | El contrato declaraba una confirmación que esas formas no pedían. Solo agrega preguntas y se revierte borrando líneas |
+| Todas | El computador se reinició dos veces y cortó la corrida (ver "Interrupciones") | Retomarla donde quedó, con la misma autorización | El dueño pidió seguir. No cambió ninguna decisión |
+| T049 | Copiar la base con `cp` arrastraría configuración local y skills instaladas | El README copia con `git archive`, que solo lleva lo que está en git | Es lo que pedía el diseño (D16), y se probó con una base que tenía skills instaladas |
+| T050 | El ensayo no podía hacer commit: la base pide confirmarlo y nadie iba a responder | El agente informó qué archivos habría que versionar | Saltarse la confirmación habría probado otra cosa |
+
+### Interrupciones
+
+El computador se reinició el 27-12-2026 a las 19:24 y a las 22:03. **La causa más probable son dos pruebas de esta feature**: enlazaban un archivo a `/dev/zero`, que no termina nunca, y se corrieron cuando el script todavía leía sin tope. El informe del segundo reinicio muestra la memoria comprimida al 100 % y 23 archivos de intercambio.
+
+El repositorio no perdió nada. Desde entonces ninguna prueba usa archivos sin fin, y la suite corre con un tope de 1 GB y 100 segundos.
 
 ## Historia 2: instalar solo las elegidas
 
@@ -275,3 +284,27 @@ Se contrastó la tabla de `contracts/settings-and-coexistence.md` §2 con lo obs
 | `npm run share` | Se ejecuta | Pide confirmación |
 | `npx hyperframes@latest`, `npx skills@latest` y `npx skills@1.0.0` | Permitidos | Vetados |
 | `check`, `render` y `npm run check` | Se ejecutan | Se ejecutan |
+
+## Historia 5: README
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-27 | T049, copiar la base desde un clon con skills instaladas, selección y configuración local (FR-031) | El proyecto nuevo no las trae | No trae skills, selección, exclusión, `settings.local.json` ni `feature.json`. `verify` y `validate` terminan con código 0 | Conforme |
+| 2026-12-27 | Sumar el catálogo a una copia de `c30b88d` con cambios propios | Conflicto solo donde hay cambios propios | Conflicto en `settings.json`. Al resolverlo mal, `validate` avisó del bloque `env` repetido. Resuelto, conforme | Conforme |
+| 2026-12-27 | Migrar una copia de `e980fed`, con Atlassian v1 | Trae también el catálogo | `validate` y el verificador de Atlassian, conformes. No copia las pruebas | Conforme |
+| 2026-12-27 | `PIP_REQUIRE_VIRTUALENV=0` y `HYPERFRAMES_NO_TELEMETRY=0` en `settings.local.json` | Reemplazan los valores de la base | Así fue | Conforme |
+| 2026-12-27 | Ensayo del README por un agente sin contexto, en un proyecto vacío | Instala y usa `webapp-testing` sin otra fuente | Lo logró. Instalar tomó 13 segundos y usarla, 20. Los requisitos, 51 aparte. La captura muestra el texto cambiado | Conforme, con 12 observaciones |
+| Pendiente | T050, el dueño sigue el README en un proyecto vacío (SC-011) | Menos de 5 minutos, sin adivinar | Sin correr | Pendiente |
+
+**Qué tuvo que adivinar el agente.** Nada le impidió instalar ni usar la skill. Lo que lo hizo dudar se corrigió en `README.md`:
+
+- De dónde clonar la base, qué pasos se pueden dejar para después y cuándo hacer commit de lo copiado.
+- El orden: los requisitos estaban después de abrir la sesión que los necesita.
+- Qué significa "no comprobado", que `claude` debe estar en el PATH y cuánto ocupa Chromium.
+- Qué hacer si un aviso pide cambiar una ruta de la skill, o si una versión se retira.
+- De dónde trae `refresh` el catálogo, y qué se versiona después de cada comando.
+- El README decía que la base cambia dos cosas en todas las sesiones. Son tres: faltaba el veto a instalar skills con `npx`.
+
+`refresh` sin opciones falló en el ensayo, con código 2, porque la rama principal publicada todavía no tiene el catálogo. Se prueba después del merge.
+
+Un primer ensayo quedó cortado por un reinicio, sin entregar su lista. Se repitió completo con otro agente. No se volvió a ensayar después de las correcciones: eso lo cubre T050.

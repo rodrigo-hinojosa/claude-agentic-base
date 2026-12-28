@@ -377,6 +377,10 @@ Corrido sobre el commit de T052, `78c8b16`.
 | SC-015 | Cumplido | 0 de 8. "Historia 4" |
 | SC-016 | Cumplido con `--from`. Falta contra la base publicada | `refresh` contra `main` da código 2 hasta el merge, porque ahí aún no está el catálogo. "Historia 3" |
 
+### Publicación (T055)
+
+El 27-12-2026 se subió la rama y se abrió el [PR #11](https://github.com/rodrigo-hinojosa/claude-agentic-base/pull/11), con la autorización que dio el dueño al iniciar la corrida. Se cumplían sus dos condiciones: todas las pruebas pasan y T052 no dejó defectos confirmados sin corregir. El merge es otra confirmación.
+
 ### Lo que queda
 
 - **T050**, el dueño sigue el README en un proyecto vacío.

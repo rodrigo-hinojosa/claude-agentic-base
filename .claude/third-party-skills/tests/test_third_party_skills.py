@@ -94,6 +94,7 @@ class Case(unittest.TestCase):
         self.project = self.temporary / "project"
         self.state = self.project / ".claude" / "third-party-skills"
         (self.state / "reviews").mkdir(parents=True)
+        (self.state / "tests").mkdir()  # así se reconoce la base
         self.origin = Origin(self.temporary / "origin")
         self.patch("ROOT", self.project)
         self.patch("PROTOCOL", "file")
@@ -2075,6 +2076,103 @@ class Refresh(Project):
                 path.write_bytes(content)
 
         self.assertGreaterEqual(self.interrupt("refresh", "--from", self.base, "--yes", prepare=restore), 6)
+
+
+class Adopted(Project):
+    """Un proyecto que usa la base: sin sus pruebas ni sus análisis, que quedan en self.base."""
+
+    REVIEWS = 5  # dos versiones de alpha, una de beta, una de delta y la exclusión de gamma
+
+    def setUp(self):
+        super().setUp()
+        self.selection({"alpha": self.new, "beta": self.new})
+        self.expect(0, "install", "--yes")
+        self.base = self.temporary / "base/.claude/third-party-skills"
+        self.base.mkdir(parents=True)
+        shutil.copy(self.state / "catalog.json", self.base)
+        (self.state / "reviews").rename(self.base / "reviews")
+        (self.state / "tests").rmdir()
+        self.patch("git", mock.Mock(side_effect=AssertionError("no debe usar la red")))
+
+    def keep(self, *names):
+        """Deja en el proyecto algunos análisis, como los tiene una copia anterior."""
+        (self.state / "reviews").mkdir(exist_ok=True)
+        for name in names:
+            shutil.copy(self.base / "reviews" / name, self.state / "reviews")
+
+    def test_works_without_reviews_or_network(self):
+        for args in (("list",), ("verify",), ("validate",), *(("show", skill["name"]) for skill in self.catalog["skills"])):
+            with self.subTest(args):
+                self.unchanged(0, *args)
+        self.expect(0, "remove", "alpha", "--yes")
+        self.assertEqual(self.selection(), {"beta": self.new})
+
+    def test_validate_says_what_it_did_not_check(self):
+        place = "https://github.com/acme/base/tree/main/.claude/third-party-skills/reviews"
+        output = self.unchanged(0, "validate", text=("es un proyecto", f"Sin comprobar: {self.REVIEWS} análisis", place))
+        self.assertEqual(output.splitlines()[-1], "Conforme: 4 skills")
+        self.keep(f"alpha-{self.old[:7]}.md", "gamma-ddddddd.md")
+        self.unchanged(0, "validate", text=("es un proyecto", f"Sin comprobar: {self.REVIEWS - 2} análisis", place))
+        self.keep(*(path.name for path in (self.base / "reviews").iterdir()))
+        self.assertNotIn("Sin comprobar", self.unchanged(0, "validate", text="es un proyecto"))
+
+    def test_a_review_that_is_there_must_match(self):
+        """El de una versión anterior y el de una excluida también cuentan."""
+        for name, old, new in ((f"alpha-{self.new[:7]}.md", self.new, "0" * 40),
+                               (f"alpha-{self.old[:7]}.md", "Media", "Grave"),
+                               ("gamma-ddddddd.md", "**Skill**: gamma", "**Skill**: otra")):
+            with self.subTest(name):
+                self.keep(name)
+                path = self.state / "reviews" / name
+                path.write_text(path.read_text().replace(old, new))
+                output = self.unchanged(1, "validate", text=(
+                    f"reviews/{name}", "es un proyecto", f"Sin comprobar: {self.REVIEWS - 1} análisis"))
+                self.assertEqual(output.splitlines()[-1], "No conforme: 1 incumplimientos")
+                for args in (("list",), ("show", "beta"), ("verify",), ("install", "--yes"), ("update", "--yes")):
+                    self.unchanged(1, *args, text="validate")
+                path.unlink()
+
+    def test_a_review_that_cannot_be_read_is_not_absent(self):
+        path = self.state / "reviews" / f"alpha-{self.new[:7]}.md"
+        path.parent.mkdir()
+        path.symlink_to("no-existe")
+        self.unchanged(1, "validate", text="es un enlace")
+        path.unlink()
+        path.mkdir()
+        self.unchanged(1, "validate", text="no es un archivo común")
+
+    def test_everything_else_in_the_catalog_is_still_checked(self):
+        """Sin análisis no se relaja ninguna otra regla, ni la forma de sus rutas."""
+        alpha, gamma = self.catalog["skills"][0], self.catalog["skills"][2]
+        for name, place, value, text in (
+            ("commit", alpha["versions"][0], {"commit": "abc"}, "commit"),
+            ("ruta de otra versión", alpha["versions"][0], {"review": alpha["versions"][1]["review"]}, "review"),
+            ("ruta de una excluida", gamma["excluded"], {"review": "../../settings.json"}, "ruta de análisis"),
+            ("sin aprobar", alpha["versions"][1], {"approved": ""}, "approved"),
+            ("dirección de la base", self.catalog, {"source": {}}, "source.repository"),
+        ):
+            with self.subTest(name):
+                before = dict(place)
+                place.update(value)
+                self.save()
+                output = self.unchanged(1, "validate", text=(text, "es un proyecto"))
+                self.assertIn("No conforme", output.splitlines()[-1])
+                place.clear()
+                place.update(before)
+
+    def test_the_base_is_known_by_its_tests(self):
+        """Si alguien las borra en la base, `validate` lo delata: dice que aplicó la otra regla."""
+        self.assertNotIn("es la base", self.unchanged(0, "validate"))
+        (self.state / "tests").mkdir()
+        output = self.unchanged(1, "validate", text=("es la base", *(
+            f"reviews/{path.name}: no existe" for path in (self.base / "reviews").iterdir())))
+        self.assertEqual(output.splitlines()[-1], f"No conforme: {self.REVIEWS} incumplimientos")
+        for args in (("list",), ("show", "beta"), ("verify",), ("install", "--yes"), ("update", "--yes")):
+            self.unchanged(1, *args, text="validate")
+        self.keep(*(path.name for path in (self.base / "reviews").iterdir()))
+        output = self.unchanged(0, "validate", text=("es la base", "un análisis por versión"))
+        self.assertEqual(output.splitlines()[-1], "Conforme: 4 skills")
+        self.assertNotIn("Sin comprobar", output)
 
 
 if __name__ == "__main__":

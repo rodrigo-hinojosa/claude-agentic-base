@@ -108,6 +108,11 @@ def in_state(*parts):
     return in_claude("third-party-skills", *parts)
 
 
+def is_base():
+    """La base se reconoce por sus pruebas: ninguna forma de copiarla las lleva a un proyecto."""
+    return in_state("tests").is_dir()
+
+
 # --- Descarga -----------------------------------------------------------------
 
 def clone_url(repository):
@@ -464,7 +469,7 @@ def read_catalog(content=None):
 def load_catalog():
     """El catálogo ya comprobado: lo que sigue puede confiar en su forma."""
     catalog = read_catalog()
-    problems = list(check_catalog(catalog))
+    problems = list(check_catalog(catalog, required=is_base()))
     if problems:
         raise Stop(f"El catálogo tiene {len(problems)} incumplimientos. Revísalos con validate.", 1)
     return catalog
@@ -572,7 +577,7 @@ def check_shape(value, shape, where):
         yield f"{where}: tiene caracteres de control, que podrían alterar lo que se ve en la terminal"
 
 
-def check_skill(skill, names, read):
+def check_skill(skill, names, read, required):
     """Reglas de una ficha que ya tiene la forma correcta."""
     name, versions = skill["name"], skill["versions"]
     for related in skill["related"]:
@@ -585,7 +590,7 @@ def check_skill(skill, names, read):
         if versions:
             yield f"{name}: está excluida y no puede tener versiones"
         if not problems:
-            yield from check_review(skill["excluded"]["review"], name, read)
+            yield from check_review(skill["excluded"]["review"], name, read, required)
         return
     if "excluded" in skill:
         yield f"{name}: trae excluded y no está excluida"
@@ -599,10 +604,10 @@ def check_skill(skill, names, read):
     for commit in repeated(version["commit"] for version in versions):
         yield f"{name}: el commit {commit[:7]} está repetido"
     for version in versions:
-        yield from check_version(skill, version, read)
+        yield from check_version(skill, version, read, required)
 
 
-def check_version(skill, version, read):
+def check_version(skill, version, read, required):
     name, commit = skill["name"], version["commit"]
     where = f"{name} {commit[:7]}"
     folder = (version["path"] or skill["repository"]).rsplit("/", 1)[-1]
@@ -626,21 +631,22 @@ def check_version(skill, version, read):
     if version["review"] != f"reviews/{name}-{commit[:7]}.md":
         yield f"{where}: review debe ser reviews/{name}-{commit[:7]}.md"
         return
-    yield from check_review(version["review"], name, read, version)
+    yield from check_review(version["review"], name, read, required, version)
 
 
 def stored_review(file):
     return read_text(in_state(file))
 
 
-def check_review(file, name, read, version=None):
+def check_review(file, name, read, required, version=None):
     """El análisis respalda exactamente esa versión, y sus hallazgos graves están aceptados."""
     if not re.fullmatch(rf"reviews/{re.escape(name)}-[0-9a-f]{{7}}\.md", file):
         yield f"{name}: {file} no es una ruta de análisis válida"
         return
     text = read(file)
     if text is None:
-        yield f"{file}: no existe"
+        if required:
+            yield f"{file}: no existe"
         return
     declared = re.findall(r"^- \*\*(Skill|Commit|Huella)\*\*: *(\S+) *$", text, re.M)
     expected = [("Skill", name)]
@@ -707,8 +713,11 @@ def settings_gaps(skill, version, settings):
             yield "skillOverrides", skill["name"], COMMAND_ONLY
 
 
-def check_catalog(catalog, read=stored_review):
-    """Todo incumplimiento. `read` entrega el texto de un análisis, o None si no existe."""
+def check_catalog(catalog, read=stored_review, required=True):
+    """Todo incumplimiento. `read` entrega el texto de un análisis, o None si no existe.
+
+    Solo un proyecto tolera que falten, porque se leen en la base. Uno que está se comprueba igual.
+    """
     yield from check_shape(catalog, CATALOG, "catalog.json")
     skills = catalog.get("skills")
     if not isinstance(skills, list):
@@ -723,7 +732,7 @@ def check_catalog(catalog, read=stored_review):
         yield from problems
         if problems:
             continue
-        yield from check_skill(skill, set(names), read)
+        yield from check_skill(skill, set(names), read, required)
 
 
 # --- Proyecto -----------------------------------------------------------------
@@ -1710,9 +1719,22 @@ def measure(options):
     return 0
 
 
+def base_link(catalog, file, kind="blob"):
+    """Dirección en la base de un archivo del catálogo, para leerlo en un navegador."""
+    source = catalog["source"]
+    return f"{source['repository']}/{kind}/{source['ref']}/.claude/third-party-skills/{file}"
+
+
 def validate(options):
-    catalog = read_catalog()
-    problems = list(check_catalog(catalog))
+    catalog, base, absent = read_catalog(), is_base(), set()
+
+    def read(file):
+        text = stored_review(file)
+        if text is None:
+            absent.add(file)
+        return text
+
+    problems = list(check_catalog(catalog, read, required=base))
     if not problems:
         settings = load_settings()
         problems = [f"settings.json: {section}.{key} debe ser {value!r}, por {skill['name']}"
@@ -1720,6 +1742,14 @@ def validate(options):
                     for section, key, value in settings_gaps(skill, current_version(skill), settings)]
     for problem in problems:
         print(shown(problem))
+    if base:
+        print("Esta copia es la base: se exige un análisis por versión y por skill excluida.")
+    else:
+        print("Esta copia es un proyecto: los análisis se leen en la base.")
+        if absent:
+            known = not list(check_shape(catalog.get("source"), CATALOG["source"], "source"))
+            place = f", en {base_link(catalog, 'reviews', 'tree')}" if known else ""
+            print(f"Sin comprobar: {len(absent)} análisis{place}")
     print(f"No conforme: {len(problems)} incumplimientos" if problems
           else f"Conforme: {len(catalog['skills'])} skills")
     return 1 if problems else 0

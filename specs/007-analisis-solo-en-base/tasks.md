@@ -29,10 +29,10 @@
 
 **Bloquea a las cinco historias.** Todas necesitan distinguir la base de un proyecto.
 
-- [ ] T003 Marcar como base la preparación común de las pruebas: una línea en `Case.setUp` de `.claude/third-party-skills/tests/test_third_party_skills.py` que crea la carpeta `tests` (D12). La suite completa tiene que seguir en verde con el script actual
-- [ ] T004 Agregar a `.claude/third-party-skills/tests/test_third_party_skills.py` un grupo que corre como proyecto, sin carpeta `tests`, sin análisis y con una base aparte. Casos: `list`, `show`, `verify`, `remove` y `validate` sin red y sin análisis; `validate` dice qué regla aplicó en cada tipo de copia; con algunos análisis, cuenta solo los que faltan; uno presente que no calza es un error en todos los comandos. Deben fallar
-- [ ] T005 Implementar en `.claude/scripts/third-party-skills.py` el tipo de copia y la ausencia tolerada, según D1, D3 y `contracts/cli.md` §3. Cubre de `data-model.md` §1 `Tipo de copia.Base` y `Tipo de copia.Proyecto`, y de `data-model.md` §3 `Análisis en un proyecto.Ausente`, `Análisis en un proyecto.Presente y conforme` y `Análisis en un proyecto.Presente y no conforme` (FR-007 a FR-011)
-- [ ] T006 Comprobar que pasan las pruebas de T004 y las 149 anteriores, y que `validate` en la base sigue conforme. Registrarlo en `specs/007-analisis-solo-en-base/evidence.md` y commitear con `feat: distinguir la base de un proyecto y tolerar análisis ausentes`
+- [X] T003 Marcar como base la preparación común de las pruebas: una línea en `Case.setUp` de `.claude/third-party-skills/tests/test_third_party_skills.py` que crea la carpeta `tests` (D12). La suite completa tiene que seguir en verde con el script actual
+- [X] T004 Agregar a `.claude/third-party-skills/tests/test_third_party_skills.py` un grupo que corre como proyecto, sin carpeta `tests`, sin análisis y con una base aparte. Casos: `list`, `show`, `verify`, `remove` y `validate` sin red y sin análisis; `validate` dice qué regla aplicó en cada tipo de copia; con algunos análisis, cuenta solo los que faltan; uno presente que no calza es un error en todos los comandos. Deben fallar
+- [X] T005 Implementar en `.claude/scripts/third-party-skills.py` el tipo de copia y la ausencia tolerada, según D1, D3 y `contracts/cli.md` §3. Cubre de `data-model.md` §1 `Tipo de copia.Base` y `Tipo de copia.Proyecto`, y de `data-model.md` §3 `Análisis en un proyecto.Ausente`, `Análisis en un proyecto.Presente y conforme` y `Análisis en un proyecto.Presente y no conforme` (FR-007 a FR-011)
+- [X] T006 Comprobar que pasan las pruebas de T004 y las 149 anteriores, y que `validate` en la base sigue conforme. Registrarlo en `specs/007-analisis-solo-en-base/evidence.md` y commitear con `feat: distinguir la base de un proyecto y tolerar análisis ausentes`
 
 **Checkpoint**: un proyecto sin análisis funciona, pero `install` todavía no compara con la base. No se integra en este punto. Detenerse y reportar.
 

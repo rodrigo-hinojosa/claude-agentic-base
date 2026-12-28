@@ -13,6 +13,8 @@ $ARGUMENTS
 
 Aplica el sistema documental incluido al tema y a las fuentes del usuario. Esta skill gobierna la presentación y la gramática visual; no debe importar hechos, entidades, fases, proveedores ni decisiones desde los ejemplos incluidos.
 
+Si el pedido es un diagrama suelto, una explicación de una página o una ilustración, revisa antes el criterio visual de `.claude/rules/10-skills-de-terceros.md`: puede corresponder otra skill.
+
 ## Seleccionar la guía necesaria
 
 - Para cada artefacto nuevo o rediseño amplio, lee [visual-language.md](references/visual-language.md) y [page-composition.md](references/page-composition.md).

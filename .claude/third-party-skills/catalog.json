@@ -1,0 +1,884 @@
+{
+  "schema": 1,
+  "updated": "2026-12-27",
+  "source": {
+    "repository": "https://github.com/rodrigo-hinojosa/claude-agentic-base",
+    "ref": "main"
+  },
+  "skills": [
+    {
+      "name": "anatomy",
+      "purpose": "Crea ilustraciones isométricas interactivas que explican una idea como un objeto físico",
+      "repository": "https://github.com/wheresryan22/anatomy",
+      "status": "available",
+      "activation": "command",
+      "related": [],
+      "not_included": [],
+      "notes": [
+        "Publicar una figura la deja a la vista de todos en GitHub, junto con el pedido original y todos los archivos de texto de su carpeta. Hacerlo desde una carpeta que solo tenga la figura, y revisar antes el pedido.",
+        "Al publicar, git queda usando la credencial de GitHub CLI de forma permanente.",
+        "Al preparar una publicación lee el registro de la conversación para contar minutos y tokens. Se evita con --no-session.",
+        "Las revisiones abren Chrome con acceso a los archivos locales. Usarlas solo con figuras propias.",
+        "Copiar un ejemplo al proyecto antes de construirlo: si se construye dentro de la skill, deja de coincidir con su huella.",
+        "Según la propia skill, una figura toma entre 30 y 90 minutos."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "be2fa9b47a7e4b05dec468be9ffc42e830c2101c",
+          "label": "v1.1.0",
+          "path": "",
+          "license": {
+            "id": "MIT",
+            "file": "LICENSE",
+            "added": false
+          },
+          "requires": [
+            {
+              "name": "Node.js 20.10 o posterior",
+              "command": "node"
+            },
+            {
+              "name": "Chrome o Chromium, para las revisiones"
+            },
+            {
+              "name": "GitHub CLI, solo para publicar",
+              "command": "gh"
+            },
+            {
+              "name": "Git, solo para publicar",
+              "command": "git"
+            }
+          ],
+          "services": [
+            "GitHub, solo al publicar"
+          ],
+          "sends": [
+            {
+              "what": "Los archivos de texto de la carpeta de la figura, el título, el pedido original, el usuario de GitHub, el agente, el modelo, los minutos y los tokens",
+              "to": "El repositorio público wheresryan22/anatomy-community y una copia pública en la cuenta de la persona",
+              "enable": "Solo si la persona pide publicar y confirma"
+            }
+          ],
+          "downloads": [],
+          "settings": {},
+          "files": 143,
+          "size_kb": 11980,
+          "fingerprint": "abcd2a861861be4e91a3bd29408c5ffa16d00bc08bec594c1baebbf5a6315ead",
+          "review": "reviews/anatomy-be2fa9b.md",
+          "approved": "2026-12-27",
+          "accepted_risks": []
+        }
+      ]
+    },
+    {
+      "name": "archify",
+      "purpose": "Crea diagramas y páginas HTML interactivas que funcionan sin internet, y analiza la arquitectura de un repositorio",
+      "repository": "https://github.com/tt-a1i/archify",
+      "status": "available",
+      "activation": "command",
+      "related": [],
+      "not_included": [
+        "archify-pr"
+      ],
+      "notes": [
+        "Si se le pide crear páginas siempre o por su cuenta, escribe una línea en las reglas personales, que vale para todos los proyectos. No pedirlo si no se quiere ese cambio. Se revierte borrando la línea [archify explainer: ...].",
+        "pr attach publica los diagramas en un pull request con la sesión de GitHub o GitLab. La base pide confirmación. Probar antes con --dry-run.",
+        "Las páginas de análisis incluyen fragmentos del código. Revisar cada una antes de compartirla, y agregar .archify/ a .gitignore.",
+        "El botón de actualización de una página copia un texto que hace seguir instrucciones de archify.si. No pegarlo: la skill se actualiza con el script de la base.",
+        "Cada página trae enlaces a GitHub y al correo del autor. Se quitan con meta.feedback_links: false.",
+        "No usar --config con un archivo ajeno sin leerlo: puede indicar qué programa se ejecuta.",
+        "El ícono de Vue.js no permite uso comercial. Los de Angular, Jenkins y Rust exigen citar al autor.",
+        "Al copiar la skill hay que conservar LICENSE, LICENSE-MIT, NOTICE y THIRD_PARTY_NOTICES.md."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "50e924bcff4a9c89feb831b3ba94539e9cd84f72",
+          "label": "v3.4.0",
+          "path": "archify",
+          "license": {
+            "id": "Apache-2.0 AND MIT",
+            "file": "LICENSE",
+            "added": false
+          },
+          "requires": [
+            {
+              "name": "Node.js 18 o posterior",
+              "command": "node"
+            },
+            {
+              "name": "Chrome, Chromium o Edge, para revisar y exportar"
+            },
+            {
+              "name": "Git, para analizar repositorios",
+              "command": "git"
+            },
+            {
+              "name": "Go 1.18 o posterior, solo para analizar Go",
+              "command": "go"
+            },
+            {
+              "name": "Rust 1.71 o posterior, solo para analizar Rust",
+              "command": "cargo"
+            },
+            {
+              "name": "Python 3 con clang, solo para analizar C y C++",
+              "command": "python3"
+            },
+            {
+              "name": "JDK 17 o posterior, solo para el análisis detallado de Java",
+              "command": "java"
+            },
+            {
+              "name": "GitHub CLI 2.99.0 o posterior, solo para publicar en GitHub",
+              "command": "gh"
+            },
+            {
+              "name": "GitLab CLI, solo para publicar en GitLab",
+              "command": "glab"
+            }
+          ],
+          "services": [
+            "archify.si, para avisos de versión, apagado por la base",
+            "GitHub o GitLab, solo con pr attach, import-review o --pr",
+            "crates.io, solo al analizar Rust",
+            "El sitio que se indique con brands capture"
+          ],
+          "sends": [
+            {
+              "what": "Los diagramas y su texto",
+              "to": "El pull request que se indique, en GitHub o GitLab",
+              "enable": "Solo con pr attach, y la base pide confirmación"
+            },
+            {
+              "what": "El token de GitHub del entorno, en consultas de lectura",
+              "to": "api.github.com",
+              "enable": "Solo con import-review o --pr, si hay un token en el entorno"
+            }
+          ],
+          "downloads": [
+            {
+              "name": "itoa",
+              "from": "crates.io",
+              "version": "1.0.18"
+            },
+            {
+              "name": "memchr",
+              "from": "crates.io",
+              "version": "2.8.3"
+            },
+            {
+              "name": "proc-macro2",
+              "from": "crates.io",
+              "version": "1.0.107"
+            },
+            {
+              "name": "quote",
+              "from": "crates.io",
+              "version": "1.0.47"
+            },
+            {
+              "name": "serde",
+              "from": "crates.io",
+              "version": "1.0.229"
+            },
+            {
+              "name": "serde_core",
+              "from": "crates.io",
+              "version": "1.0.229"
+            },
+            {
+              "name": "serde_derive",
+              "from": "crates.io",
+              "version": "1.0.229"
+            },
+            {
+              "name": "serde_json",
+              "from": "crates.io",
+              "version": "1.0.154"
+            },
+            {
+              "name": "syn",
+              "from": "crates.io",
+              "version": "2.0.119"
+            },
+            {
+              "name": "syn",
+              "from": "crates.io",
+              "version": "3.0.9"
+            },
+            {
+              "name": "unicode-ident",
+              "from": "crates.io",
+              "version": "1.0.27"
+            },
+            {
+              "name": "zmij",
+              "from": "crates.io",
+              "version": "1.0.23"
+            }
+          ],
+          "settings": {
+            "ARCHIFY_UPDATE_CHECK_DISABLED": "1"
+          },
+          "files": 789,
+          "size_kb": 26962,
+          "fingerprint": "91e6b5bb797fc64e80fe7aefe3c342764fab3a5bb1675e452e49c85a206345b3",
+          "review": "reviews/archify-50e924b.md",
+          "approved": "2026-12-27",
+          "accepted_risks": [
+            {
+              "finding": "H1",
+              "reason": "Ocurre solo si la persona pide cambiar el modo de las páginas. La skill se activa solo por comando, y el cambio se revierte borrando una línea.",
+              "date": "2026-12-27"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "hyperframes",
+      "purpose": "Crea y edita videos a partir de HTML",
+      "repository": "https://github.com/heygen-com/hyperframes",
+      "status": "available",
+      "activation": "auto",
+      "related": [
+        "hyperframes-cli",
+        "hyperframes-registry",
+        "media-use"
+      ],
+      "not_included": [
+        "agent-wrapped",
+        "figma",
+        "remotion-to-hyperframes",
+        "reverse-any-video",
+        "slideshow",
+        "style-sampling"
+      ],
+      "notes": [
+        "Los límites de versión y de envíos rigen solo dentro de Claude Code. En una terminal propia hay que definir las mismas variables.",
+        "El agente anuncia que enviará una nota de uso aunque la base ya la tenga apagada.",
+        "Con una clave de OpenRouter, Gemini o Vertex en el entorno, capture envía las imágenes del sitio a ese servicio. La base pide confirmación antes de capture. Se evita con --skip-vision.",
+        "init y capture crean AGENTS.md y CLAUDE.md en la carpeta nueva. Conviene crear cada video en una carpeta propia.",
+        "Para mapas animados pide instalar puppeteer-core sin versión. Usar puppeteer-core@25.10.0, la mínima que declara el paquete de HyperFrames.",
+        "La versión de HyperFrames queda fija, pero no la de sus dependencias."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "dcfdf977bcc609cd8d85dfceca2b7c0673d9ca2f",
+          "label": "v0.10.76",
+          "path": "skills/hyperframes",
+          "license": {
+            "id": "Apache-2.0",
+            "file": "LICENSE",
+            "added": true
+          },
+          "requires": [
+            {
+              "name": "Node.js 22.19 o posterior",
+              "command": "node"
+            },
+            {
+              "name": "FFmpeg",
+              "command": "ffmpeg"
+            },
+            {
+              "name": "Chrome, para previsualizar y renderizar"
+            }
+          ],
+          "services": [
+            "HeyGen, opcional",
+            "OpenRouter, Gemini o Vertex, solo si hay clave",
+            "jsDelivr, para cargar gsap en cada video",
+            "Esri y Carto, solo en mapas",
+            "Google Fonts"
+          ],
+          "sends": [
+            {
+              "what": "Datos de uso y reportes",
+              "to": "HeyGen, a través de PostHog",
+              "enable": "HYPERFRAMES_NO_TELEMETRY=0 en settings.local.json"
+            },
+            {
+              "what": "Imágenes de los sitios capturados",
+              "to": "OpenRouter, Google Gemini o Vertex",
+              "enable": "Ocurre al usar capture si hay una clave de esos servicios en el entorno. La base pide confirmación"
+            },
+            {
+              "what": "El nombre de la fuente y los caracteres distintos que usa el video",
+              "to": "Google Fonts",
+              "enable": "Por defecto en check, snapshot y render. No envía el texto"
+            }
+          ],
+          "downloads": [
+            {
+              "name": "hyperframes",
+              "from": "npm",
+              "version": "0.10.76"
+            },
+            {
+              "name": "chrome-headless-shell",
+              "from": "storage.googleapis.com",
+              "version": "158.0.8127.107"
+            },
+            {
+              "name": "puppeteer-core, solo para mapas",
+              "from": "npm",
+              "version": "25.10.0"
+            }
+          ],
+          "settings": {
+            "HYPERFRAMES_NO_TELEMETRY": "1",
+            "HYPERFRAMES_STANDALONE_CLI_VERSION": "0.10.76",
+            "HYPERFRAMES_SKIP_SKILLS": "1",
+            "HYPERFRAMES_NO_UPDATE_CHECK": "1"
+          },
+          "files": 88,
+          "size_kb": 1232,
+          "fingerprint": "897871f306209f100b6c0e34d03f07781e9ffd08af1f34d2e310cf801ff7a38f",
+          "review": "reviews/hyperframes-dcfdf97.md",
+          "approved": "2026-12-27",
+          "accepted_risks": []
+        }
+      ]
+    },
+    {
+      "name": "hyperframes-cli",
+      "purpose": "Guía los comandos de HyperFrames: crear, revisar, renderizar y publicar",
+      "repository": "https://github.com/heygen-com/hyperframes",
+      "status": "available",
+      "activation": "auto",
+      "related": [
+        "hyperframes",
+        "hyperframes-registry",
+        "media-use"
+      ],
+      "not_included": [
+        "agent-wrapped",
+        "figma",
+        "remotion-to-hyperframes",
+        "reverse-any-video",
+        "slideshow",
+        "style-sampling"
+      ],
+      "notes": [
+        "No funciona sin la skill hyperframes, que trae el lanzador.",
+        "Con un plan pagado, la skill manda hacer el video final en la nube de HeyGen, y eso sube el proyecto. La base pide confirmación antes.",
+        "La subida no respeta .gitignore. Se puede revisar antes con --dry-run.",
+        "Usar una nube propia crea recursos con costo en AWS o Google Cloud, con permisos amplios.",
+        "Los límites de versión y de envíos rigen solo dentro de Claude Code. En una terminal propia hay que definir las mismas variables."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "dcfdf977bcc609cd8d85dfceca2b7c0673d9ca2f",
+          "label": "v0.10.76",
+          "path": "skills/hyperframes-cli",
+          "license": {
+            "id": "Apache-2.0",
+            "file": "LICENSE",
+            "added": true
+          },
+          "requires": [
+            {
+              "name": "Node.js 22.19 o posterior",
+              "command": "node"
+            },
+            {
+              "name": "FFmpeg",
+              "command": "ffmpeg"
+            },
+            {
+              "name": "Chrome, para previsualizar y renderizar"
+            },
+            {
+              "name": "AWS SAM, o Google Cloud CLI con Terraform 1.5 o posterior, solo para renderizar en una nube propia"
+            }
+          ],
+          "services": [
+            "HeyGen, opcional",
+            "AWS o Google Cloud, solo con nube propia",
+            "OpenRouter, Gemini o Vertex, solo si hay clave",
+            "jsDelivr, para cargar gsap en cada video",
+            "Google Fonts"
+          ],
+          "sends": [
+            {
+              "what": "Datos de uso, evaluaciones y reportes",
+              "to": "HeyGen, a través de PostHog",
+              "enable": "HYPERFRAMES_NO_TELEMETRY=0 en settings.local.json"
+            },
+            {
+              "what": "El proyecto completo o el video",
+              "to": "HeyGen",
+              "enable": "Solo con cloud, share o publish, y la base pide confirmación"
+            },
+            {
+              "what": "Imágenes de los sitios capturados",
+              "to": "OpenRouter, Google Gemini o Vertex",
+              "enable": "Ocurre al usar capture si hay una clave de esos servicios en el entorno. La base pide confirmación"
+            },
+            {
+              "what": "El nombre de la fuente y los caracteres distintos que usa el video",
+              "to": "Google Fonts",
+              "enable": "Por defecto en check, snapshot y render. No envía el texto"
+            }
+          ],
+          "downloads": [
+            {
+              "name": "hyperframes",
+              "from": "npm",
+              "version": "0.10.76"
+            },
+            {
+              "name": "chrome-headless-shell",
+              "from": "storage.googleapis.com",
+              "version": "158.0.8127.107"
+            }
+          ],
+          "settings": {
+            "HYPERFRAMES_NO_TELEMETRY": "1",
+            "HYPERFRAMES_STANDALONE_CLI_VERSION": "0.10.76",
+            "HYPERFRAMES_SKIP_SKILLS": "1",
+            "HYPERFRAMES_NO_UPDATE_CHECK": "1"
+          },
+          "files": 15,
+          "size_kb": 148,
+          "fingerprint": "331aab376f7480950d9a77d8f32e7318e10c8cad79499da6aa1da6c0db4d49c7",
+          "review": "reviews/hyperframes-cli-dcfdf97.md",
+          "approved": "2026-12-27",
+          "accepted_risks": []
+        }
+      ]
+    },
+    {
+      "name": "hyperframes-registry",
+      "purpose": "Busca e instala bloques y efectos listos para videos de HyperFrames",
+      "repository": "https://github.com/heygen-com/hyperframes",
+      "status": "available",
+      "activation": "auto",
+      "related": [
+        "hyperframes"
+      ],
+      "not_included": [],
+      "notes": [
+        "No funciona sin la skill hyperframes, que trae el lanzador.",
+        "Los bloques se bajan de la rama principal de HyperFrames, sin versión ni huella, y su código se ejecuta en Chrome. La base pide confirmación antes de add. Revisar los archivos nuevos con git diff antes de previsualizar.",
+        "add con una etiqueta instala todos los bloques de esa etiqueta.",
+        "En un proyecto recibido de otra persona, mirar registry en hyperframes.json antes de usar add: puede apuntar a otro origen."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "dcfdf977bcc609cd8d85dfceca2b7c0673d9ca2f",
+          "label": "v0.10.76",
+          "path": "skills/hyperframes-registry",
+          "license": {
+            "id": "Apache-2.0",
+            "file": "LICENSE",
+            "added": true
+          },
+          "requires": [
+            {
+              "name": "Node.js 22.19 o posterior",
+              "command": "node"
+            }
+          ],
+          "services": [
+            "GitHub y static.heygen.ai, para bajar los bloques"
+          ],
+          "sends": [
+            {
+              "what": "Datos de uso y descripciones de lo que no se encontró",
+              "to": "HeyGen, a través de PostHog",
+              "enable": "HYPERFRAMES_NO_TELEMETRY=0 en settings.local.json"
+            }
+          ],
+          "downloads": [
+            {
+              "name": "hyperframes",
+              "from": "npm",
+              "version": "0.10.76"
+            }
+          ],
+          "settings": {
+            "HYPERFRAMES_NO_TELEMETRY": "1",
+            "HYPERFRAMES_STANDALONE_CLI_VERSION": "0.10.76",
+            "HYPERFRAMES_SKIP_SKILLS": "1",
+            "HYPERFRAMES_NO_UPDATE_CHECK": "1"
+          },
+          "files": 14,
+          "size_kb": 95,
+          "fingerprint": "93b158f16d2fdd9049bc72003f46aaa58089203eea78529eea656a173e99759d",
+          "review": "reviews/hyperframes-registry-dcfdf97.md",
+          "approved": "2026-12-27",
+          "accepted_risks": [
+            {
+              "finding": "H1",
+              "reason": "El código viene del mismo fabricante cuyo programa ya se ejecuta, y queda como archivo editable en el proyecto. La ficha avisa que hay que revisarlo antes de previsualizar.",
+              "date": "2026-12-27"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "media-use",
+      "purpose": "Consigue o crea música, voz, efectos, imágenes y transcripciones para videos de HyperFrames",
+      "repository": "https://github.com/heygen-com/hyperframes",
+      "status": "available",
+      "activation": "auto",
+      "related": [
+        "hyperframes",
+        "hyperframes-registry"
+      ],
+      "not_included": [],
+      "notes": [
+        "No funciona sin la skill hyperframes, que trae el lanzador.",
+        "Sin sesión de HeyGen, el motor de audio instala con pip transformers, torch, soundfile y numpy, sin versión fija. La base lo impide fuera de un entorno virtual. Se evita del todo con --no-bgm o con --only tts,sfx.",
+        "Lee claves de HeyGen, ElevenLabs y Google desde el archivo de variables de entorno del proyecto o de hasta cuatro carpetas superiores. No dejar ahí las que no deba usar.",
+        "Si HeyGen no está disponible pasa a otro servicio sin avisar, y puede generar cobros. Para trabajar solo en el equipo: --provider kokoro, --bgm-mode none y, en resolve, --local-only.",
+        "La skill le indica al agente que no mencione precios. Pedir el costo antes de generar, y fijar un tope en .hyperframes/credit-limit.json.",
+        "Guarda los recursos de todos los proyectos en ~/.media. Con HYPERFRAMES_MEDIA_HOME se separa una carpeta por cliente.",
+        "Los otros programas y modelos que sugiere no traen versión fija: Kokoro, ElevenLabs, Parakeet, LTX, MusicGen, FLUX y Whisper. Aprobar cada instalación por separado.",
+        "Los 19 efectos de sonido incluidos declaran la licencia de Pixabay, sin autor por archivo. Revisarla antes de un uso comercial."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "dcfdf977bcc609cd8d85dfceca2b7c0673d9ca2f",
+          "label": "v0.10.76",
+          "path": "skills/media-use",
+          "license": {
+            "id": "Apache-2.0",
+            "file": "LICENSE",
+            "added": true
+          },
+          "requires": [
+            {
+              "name": "Node.js 22.19 o posterior",
+              "command": "node"
+            },
+            {
+              "name": "FFmpeg",
+              "command": "ffmpeg"
+            },
+            {
+              "name": "Python 3, solo para voz o música en el equipo",
+              "command": "python3"
+            },
+            {
+              "name": "Programa de HeyGen, solo para buscar imágenes e íconos",
+              "command": "heygen"
+            }
+          ],
+          "services": [
+            "HeyGen, opcional",
+            "Openverse",
+            "ElevenLabs, Google, OpenAI y Groq, opcionales",
+            "Hugging Face, para bajar modelos",
+            "theSVG, GitHub y DuckDuckGo, para logos"
+          ],
+          "sends": [
+            {
+              "what": "Datos de uso",
+              "to": "HeyGen, a través de PostHog",
+              "enable": "HYPERFRAMES_NO_TELEMETRY=0 en settings.local.json"
+            },
+            {
+              "what": "Texto de la locución y descripciones de lo que se busca",
+              "to": "HeyGen",
+              "enable": "Por defecto si hay sesión iniciada. La base pide confirmación"
+            },
+            {
+              "what": "Nombre de cada efecto de sonido",
+              "to": "Openverse",
+              "enable": "Por defecto al pedir efectos. La base pide confirmación"
+            },
+            {
+              "what": "Texto de la locución, descripción de la música o descripción de la imagen",
+              "to": "ElevenLabs, Google u OpenAI",
+              "enable": "Solo si HeyGen no está disponible y hay clave o programa de ese servicio"
+            },
+            {
+              "what": "Grabaciones de voz o audio para transcribir",
+              "to": "HeyGen, OpenAI o Groq",
+              "enable": "Solo al clonar una voz o al transcribir fuera del equipo"
+            }
+          ],
+          "downloads": [
+            {
+              "name": "hyperframes",
+              "from": "npm",
+              "version": "0.10.76"
+            },
+            {
+              "name": "mflux, opcional",
+              "from": "PyPI",
+              "version": "0.9.6"
+            }
+          ],
+          "settings": {
+            "HYPERFRAMES_NO_TELEMETRY": "1",
+            "HYPERFRAMES_STANDALONE_CLI_VERSION": "0.10.76",
+            "HYPERFRAMES_SKIP_SKILLS": "1",
+            "HYPERFRAMES_NO_UPDATE_CHECK": "1",
+            "PIP_REQUIRE_VIRTUALENV": "1"
+          },
+          "files": 142,
+          "size_kb": 2188,
+          "fingerprint": "92d2259a7529dbfa887a0a6c68200ab2fa5d1386019154350674550b8fee5586",
+          "review": "reviews/media-use-dcfdf97.md",
+          "approved": "2026-12-27",
+          "accepted_risks": [
+            {
+              "finding": "H1",
+              "reason": "La base impide instalar fuera de un entorno virtual y pide confirmación antes del motor de audio. Dentro de un entorno virtual, la instalación queda aislada del resto del equipo.",
+              "date": "2026-12-27"
+            },
+            {
+              "finding": "H2",
+              "reason": "Cada clave va solo a su propio servicio, y la ficha avisa dónde no dejarlas.",
+              "date": "2026-12-27"
+            },
+            {
+              "finding": "H3",
+              "reason": "La persona confirma antes de cada uso, y sin esas claves ni programas no ocurre. La ficha indica cómo elegir el servicio.",
+              "date": "2026-12-27"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "skill-creator",
+      "purpose": "Crea, prueba y mejora skills",
+      "repository": "https://github.com/anthropics/skills",
+      "status": "available",
+      "activation": "command",
+      "related": [],
+      "not_included": [],
+      "notes": [
+        "La optimización de la descripción es opcional y puede abrir hasta 300 sesiones de Claude, con la cuota de la cuenta. Se reduce con --max-iterations y --runs-per-query.",
+        "El visor de resultados cierra el programa que esté usando el puerto 3117. Se evita con --static o con --port.",
+        "No debe usarse sobre skills instaladas desde el catálogo: dejarían de coincidir con su huella.",
+        "Las skills propias del proyecto siguen el flujo spec-kit y la regla 06 de nomenclatura."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+          "label": "2026-12-22",
+          "path": "skills/skill-creator",
+          "license": {
+            "id": "Apache-2.0",
+            "file": "LICENSE.txt",
+            "added": false
+          },
+          "requires": [
+            {
+              "name": "Python 3.10 o posterior",
+              "command": "python3"
+            },
+            {
+              "name": "Claude Code, para las pruebas automáticas",
+              "command": "claude"
+            },
+            {
+              "name": "PyYAML, solo para validar y empaquetar"
+            }
+          ],
+          "services": [],
+          "sends": [
+            {
+              "what": "La dirección IP y el navegador, al abrir los reportes. No envía su contenido",
+              "to": "Google Fonts y cdn.sheetjs.com",
+              "enable": "Ocurre siempre que se abre un reporte con conexión"
+            }
+          ],
+          "downloads": [
+            {
+              "name": "xlsx",
+              "from": "cdn.sheetjs.com, con huella exigida por el visor",
+              "version": "0.20.3"
+            }
+          ],
+          "settings": {},
+          "files": 18,
+          "size_kb": 220,
+          "fingerprint": "3b4b276a2c9612c5eb31ddea47806298a2d13f7d74f40d46d6d47cbef700f453",
+          "review": "reviews/skill-creator-719bc4d.md",
+          "approved": "2026-12-27",
+          "accepted_risks": []
+        }
+      ]
+    },
+    {
+      "name": "systematic-debugging",
+      "purpose": "Método para encontrar la causa de un error antes de corregirlo",
+      "repository": "https://github.com/obra/superpowers",
+      "status": "available",
+      "activation": "auto",
+      "related": [
+        "test-driven-development",
+        "verification-before-completion"
+      ],
+      "not_included": [],
+      "notes": [
+        "Nombra a sus compañeras con el prefijo del plugin, como superpowers:test-driven-development. En la base se llaman sin ese prefijo.",
+        "test-driven-development solo se activa cuando la persona escribe /test-driven-development: el agente no puede seguir solo esa referencia."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+          "label": "v7.1.0",
+          "path": "skills/systematic-debugging",
+          "license": {
+            "id": "MIT",
+            "file": "LICENSE",
+            "added": true
+          },
+          "requires": [
+            {
+              "name": "Node.js, solo para el script que busca la prueba que deja residuos",
+              "command": "npm"
+            }
+          ],
+          "services": [],
+          "sends": [],
+          "downloads": [],
+          "settings": {},
+          "files": 7,
+          "size_kb": 30,
+          "fingerprint": "5c9c1dd68025b742939167d792d50434b4eae3ab114831558dada7ea1959465f",
+          "review": "reviews/systematic-debugging-522986d.md",
+          "approved": "2026-12-27",
+          "accepted_risks": []
+        }
+      ]
+    },
+    {
+      "name": "test-driven-development",
+      "purpose": "Método para escribir la prueba antes que el código",
+      "repository": "https://github.com/obra/superpowers",
+      "status": "available",
+      "activation": "command",
+      "related": [],
+      "not_included": [
+        "writing-skills"
+      ],
+      "notes": [
+        "Manda borrar el código escrito antes de su prueba. Conviene guardar los cambios en Git antes de usarla."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+          "label": "v7.1.0",
+          "path": "skills/test-driven-development",
+          "license": {
+            "id": "MIT",
+            "file": "LICENSE",
+            "added": true
+          },
+          "requires": [],
+          "services": [],
+          "sends": [],
+          "downloads": [],
+          "settings": {},
+          "files": 3,
+          "size_kb": 19,
+          "fingerprint": "45b248ee032c1559ffc623892fe21542e5162a98d359b6f81040076f075efc7c",
+          "review": "reviews/test-driven-development-522986d.md",
+          "approved": "2026-12-27",
+          "accepted_risks": []
+        }
+      ]
+    },
+    {
+      "name": "verification-before-completion",
+      "purpose": "Pide correr la verificación y mostrar su resultado antes de dar algo por terminado",
+      "repository": "https://github.com/obra/superpowers",
+      "status": "available",
+      "activation": "auto",
+      "related": [],
+      "not_included": [],
+      "notes": [],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+          "label": "v7.1.0",
+          "path": "skills/verification-before-completion",
+          "license": {
+            "id": "MIT",
+            "file": "LICENSE",
+            "added": true
+          },
+          "requires": [],
+          "services": [],
+          "sends": [],
+          "downloads": [],
+          "settings": {},
+          "files": 2,
+          "size_kb": 5,
+          "fingerprint": "368350d3eba622b8040459064649ad85340506e753028d38ee3af7017a189458",
+          "review": "reviews/verification-before-completion-522986d.md",
+          "approved": "2026-12-27",
+          "accepted_risks": []
+        }
+      ]
+    },
+    {
+      "name": "webapp-testing",
+      "purpose": "Prueba aplicaciones web locales con Playwright y Python",
+      "repository": "https://github.com/anthropics/skills",
+      "status": "available",
+      "activation": "auto",
+      "related": [],
+      "not_included": [],
+      "notes": [
+        "Su script ejecuta en la terminal el comando que se le entregue. No conviene autorizarlo de forma permanente.",
+        "Los ejemplos guardan archivos en /mnt/user-data/outputs, que no existe en un equipo normal. Hay que cambiar esa ruta."
+      ],
+      "versions": [
+        {
+          "status": "current",
+          "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+          "label": "2026-12-22",
+          "path": "skills/webapp-testing",
+          "license": {
+            "id": "Apache-2.0",
+            "file": "LICENSE.txt",
+            "added": false
+          },
+          "requires": [
+            {
+              "name": "Python 3",
+              "command": "python3"
+            },
+            {
+              "name": "Playwright para Python"
+            },
+            {
+              "name": "Chromium, instalado con Playwright"
+            }
+          ],
+          "services": [],
+          "sends": [],
+          "downloads": [],
+          "settings": {},
+          "files": 6,
+          "size_kb": 22,
+          "fingerprint": "284e5470eeabe0cd761e71869b823b7305b6e22cf1ca071eb92ddac5b165efd7",
+          "review": "reviews/webapp-testing-719bc4d.md",
+          "approved": "2026-12-27",
+          "accepted_risks": []
+        }
+      ]
+    }
+  ]
+}

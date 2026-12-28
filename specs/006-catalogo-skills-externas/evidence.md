@@ -239,7 +239,9 @@ Proyectos temporales creados con `git archive`, en macOS. Para `update` y `refre
 | 2026-12-27 | Lo mismo con `--yes`, y luego `verify` (SC-016) | Una desactualizada y una retirada | Así fue, con el motivo del retiro. Solo cambiaron el catálogo y un análisis | Conforme |
 | 2026-12-27 | `update skill-creator --yes` | Solo cambia lo pedido | Queda en la vigente. Cambia su línea de la selección | Conforme |
 | 2026-12-27 | `remove` de ambas | Borra solo lo instalado | Desaparecen carpetas, manifiestos, exclusión y selección | Conforme |
-| 2026-12-27 | `refresh` hacia la base real | Trae el catálogo | Código 2: `main` todavía no tiene el catálogo | Pendiente hasta integrar |
+| 2026-12-27 | `refresh` hacia la base real | Trae el catálogo | Código 2: `main` todavía no tiene el catálogo | Se repitió después del merge |
+| 2026-12-28 | `refresh` contra `main` publicada, `ddf08c5`, con el catálogo al día | Lo informa | "Ya está al día", código 0 | Conforme |
+| 2026-12-28 | Lo mismo en una copia sin la ficha de `webapp-testing` | Muestra el cambio y espera la confirmación | La muestra como skill nueva, código 3, 0 archivos cambiados. Con `--yes`, código 0, el catálogo queda idéntico al de `main` y `validate` lo aprueba | Conforme |
 
 ## Historia 4: spec-kit manda
 
@@ -295,7 +297,8 @@ Se contrastó la tabla de `contracts/settings-and-coexistence.md` §2 con lo obs
 | 2026-12-27 | Migrar una copia de `e980fed`, con Atlassian v1 | Trae también el catálogo | `validate` y el verificador de Atlassian, conformes. No copia las pruebas | Conforme |
 | 2026-12-27 | `PIP_REQUIRE_VIRTUALENV=0` y `HYPERFRAMES_NO_TELEMETRY=0` en `settings.local.json` | Reemplazan los valores de la base | Así fue | Conforme |
 | 2026-12-27 | Ensayo del README por un agente sin contexto, en un proyecto vacío | Instala y usa `webapp-testing` sin otra fuente | Lo logró. Instalar tomó 13 segundos y usarla, 20. Los requisitos, 51 aparte. La captura muestra el texto cambiado | Conforme, con 12 observaciones |
-| Pendiente | T050, el dueño sigue el README en un proyecto vacío (SC-011) | Menos de 5 minutos, sin adivinar | Sin correr | Pendiente |
+| 2026-12-28 | T050, el dueño sigue el README en un proyecto vacío (SC-011) | Menos de 5 minutos, sin adivinar | Instaló y usó `webapp-testing` en 3 minutos y 27 segundos, con los requisitos incluidos. La captura muestra el texto cambiado y `verify` da conforme. No informó dudas | Conforme, con 3 correcciones al README |
+| 2026-12-28 | Pegar los bloques corregidos en un zsh sin configurar | Sin errores, y nada se ejecuta de más | Sin errores. `install` muestra el plan y pide confirmar | Conforme |
 
 **Qué tuvo que adivinar el agente.** Nada le impidió instalar ni usar la skill. Lo que lo hizo dudar se corrigió en `README.md`:
 
@@ -309,6 +312,14 @@ Se contrastó la tabla de `contracts/settings-and-coexistence.md` §2 con lo obs
 `refresh` sin opciones falló en el ensayo, con código 2, porque la rama principal publicada todavía no tiene el catálogo. Se prueba después del merge.
 
 Un primer ensayo quedó cortado por un reinicio, sin entregar su lista. Se repitió completo con otro agente. No se volvió a ensayar después de las correcciones: eso lo cubre T050.
+
+**Cómo se midió T050.** Con la hora de los archivos, no con cronómetro: desde que terminó de copiar la base (03:40:52) hasta la captura (03:44:19). Desde el `git init` fueron 5 minutos y 20 segundos, contando la copia de la base, los requisitos y una pausa para informar el avance. La base ya estaba clonada y Chromium, descargado. El agente solo le indicó cómo crear la carpeta y qué secciones seguir.
+
+**Qué se corrigió en `README.md` después de T050:**
+
+- **Los bloques para pegar llevaban comentarios.** El zsh de macOS no los reconoce al pegar, salvo que se active `interactivecomments`, como lo tenía el dueño. Sin esa opción, `list`, `show` e `install` terminaban con `unrecognized arguments`. Peor: un comentario con `docker compose up` entre comillas invertidas lo habría ejecutado. Se comprobó con un comando inocuo. Ahora la explicación va fuera de los bloques.
+- **La nota sobre los perfiles de Claude Code estaba después de instalar.** El script buscó duplicados en la carpeta por defecto, no en la del perfil en uso. Esta vez no cambió el resultado. Ahora va antes.
+- **No decía que la copia se hace una sola vez.** Repetirla borra lo ya adaptado y duplica el `.gitignore`. Lo segundo ya había pasado al partir otro proyecto con esta base.
 
 ## Cierre
 
@@ -370,20 +381,22 @@ Corrido sobre el commit de T052, `78c8b16`.
 | SC-008 | Cumplido | 0 duplicados con los plugins activos. "Historia 4" |
 | SC-009 | Cumplido en la segunda corrida | La primera generó un plan paralelo, y se ajustó la regla 10. "Historia 4" |
 | SC-010 | Cumplido | 10 de 10. "Historia 4" |
-| SC-011 | Pendiente | Es T050, del dueño. Un agente sin contexto lo logró. "Historia 5" |
+| SC-011 | Cumplido | 3 minutos y 27 segundos, con los requisitos incluidos. "Historia 5" |
 | SC-012 | Cumplido | 0 archivos modificados. "Estado final" |
 | SC-013 | Cumplido | 0 envíos. "HyperFrames en vivo" |
 | SC-014 | Cumplido | Siempre 0.10.76. "HyperFrames en vivo" |
 | SC-015 | Cumplido | 0 de 8. "Historia 4" |
-| SC-016 | Cumplido con `--from`. Falta contra la base publicada | `refresh` contra `main` da código 2 hasta el merge, porque ahí aún no está el catálogo. "Historia 3" |
+| SC-016 | Cumplido | Retiro probado con `--from`, y `refresh` contra `main` después del merge. "Historia 3" |
 
 ### Publicación (T055)
 
 El 27-12-2026 se subió la rama y se abrió el [PR #11](https://github.com/rodrigo-hinojosa/claude-agentic-base/pull/11), con la autorización que dio el dueño al iniciar la corrida. Se cumplían sus dos condiciones: todas las pruebas pasan y T052 no dejó defectos confirmados sin corregir. El merge es otra confirmación.
 
-### Lo que queda
+### Cierre
 
-- **T050**, el dueño sigue el README en un proyecto vacío.
-- **`refresh` contra `main`**, después del merge.
+El PR #11 se integró a `main` (`ddf08c5`). El 28-12-2026 se corrieron las dos pruebas que faltaban, T050 y `refresh` contra `main`. Con eso quedan completas las 55 tareas y cumplidos los 16 criterios.
+
+### Lo que queda, fuera de esta feature
+
 - **Peso**: quedan 1,3 KB antes del tope de SC-003, y cada análisis pesa entre 2 y 13 KB. La próxima skill o versión casi seguro lo pasará, y ninguna prueba lo vigila. Hay que decidir entre fijar otro tope o dejar los análisis fuera de la copia.
 - **HyperFrames 0.10.77** se publicó durante esta corrida. El catálogo sigue en 0.10.76, la versión analizada.

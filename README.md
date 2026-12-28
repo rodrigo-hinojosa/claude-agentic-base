@@ -41,27 +41,38 @@ Configuración reutilizable de Claude Code en **dos carpetas**: `.claude/` (regl
 
 Requisitos: Claude Code 2.1.352 o posterior (`claude --version`), Git y Python 3.9 o posterior. Para usar Jira o Confluence, también una cuenta de Atlassian con acceso a tu sitio. Si tu proyecto ya usa esta base con Atlassian MCP v1, sigue "Migrar una copia desde MCP v1".
 
-En la raíz de un repo nuevo. La base tiene que ser un clon de git, y se copia su último commit:
+En la raíz de un repo nuevo. La base tiene que ser un clon de git, y se copia su último commit. Ajusta la ruta a donde tienes la base, o a donde quieres tenerla:
 
 ```bash
-# Ajusta la ruta a donde quieres tener esta base, y clónala si aún no la tienes
 BASE=~/ruta/a/claude-agentic-base
+```
+
+Si aún no la tienes, clónala:
+
+```bash
 git clone https://github.com/rodrigo-hinojosa/claude-agentic-base.git "$BASE"
+```
 
-# Copia solo lo que la base tiene en git: sin configuración local ni skills de terceros instaladas.
+Cópiala a tu proyecto, una sola vez. Repetir este bloque borra lo que ya hayas adaptado, como `CLAUDE.md` y la constitución, y duplica las exclusiones en `.gitignore`:
+
+```bash
 git -C "$BASE" archive HEAD .claude .specify .mcp.json .worktreeinclude | tar -xf -
-
-# Si la base tenía skills de terceros elegidas, tu proyecto parte sin ellas.
 rm -f ./.claude/third-party-skills/selection.json ./.claude/skills/.gitignore
-
-# Tu proyecto parte con la constitución sin llenar, no con la de esta base.
 cp ./.specify/templates/constitution-template.md ./.specify/memory/constitution.md
-
-# Suma las exclusiones de la base a tu .gitignore, o lo crea si no existe.
 { echo; cat "$BASE/.gitignore"; } >> ./.gitignore
+```
 
-# Opcional: overrides locales. El ejemplo deja correr `docker compose up` sin preguntar; ajústalo antes de usarlo.
-# cp ./.claude/settings.local.json.example ./.claude/settings.local.json
+En orden, cada línea:
+
+- Copia solo lo que la base tiene en git, sin configuración local ni skills de terceros instaladas.
+- Quita la selección de skills de terceros, si la base tenía una.
+- Deja la constitución sin llenar, en vez de la de esta base.
+- Suma las exclusiones de la base a tu `.gitignore`, o lo crea si no existe.
+
+Opcional, para tener overrides locales. El ejemplo deja correr `docker compose up` sin preguntar, así que ajústalo antes de usarlo:
+
+```bash
+cp ./.claude/settings.local.json.example ./.claude/settings.local.json
 ```
 
 Con eso la base ya funciona. Los pasos siguientes la adaptan a tu proyecto y puedes hacerlos de a poco. Sin Atlassian, omite el 4, el 6 y el 7.
@@ -160,13 +171,17 @@ Requisitos: Git, Python 3.9 o posterior e internet. Se probó en macOS. En Linux
 
 ### Elegir e instalar
 
+Si usas perfiles de Claude Code, define antes `CLAUDE_CONFIG_DIR` con la carpeta del tuyo. Ahí busca el script si ya tienes la skill. Sin esa variable, revisa `~/.claude`.
+
 En tu terminal, desde la raíz del proyecto:
 
 ```bash
-python3 .claude/scripts/third-party-skills.py list                     # las once, con su peso
-python3 .claude/scripts/third-party-skills.py show webapp-testing      # requisitos, envíos de datos y avisos
-python3 .claude/scripts/third-party-skills.py install webapp-testing   # muestra el plan y pregunta antes de instalar
+python3 .claude/scripts/third-party-skills.py list
+python3 .claude/scripts/third-party-skills.py show webapp-testing
+python3 .claude/scripts/third-party-skills.py install webapp-testing
 ```
+
+`list` muestra las once con su peso; `show`, los requisitos, envíos de datos y avisos de una; e `install`, el plan, y pregunta antes de instalar.
 
 1. Revisa el plan y responde `s`. Acepta varios nombres, o `--all`.
 2. Instala tú los requisitos que muestra la ficha. El script avisa cuáles no encuentra, pero no los instala. Si dice "no comprobado", no tiene cómo saberlo, aunque ya esté instalado.
@@ -190,7 +205,7 @@ No edites una skill instalada, porque `verify` la marcaría como modificada. Si 
 
 Cuatro skills se usan solo cuando escribes su comando: `/anatomy`, `/archify`, `/skill-creator` y `/test-driven-development`. Las demás también las puede usar el agente cuando calzan con tu pedido.
 
-**Si ya tienes una por otra vía**, como un plugin, una skill personal o claude.ai, el script avisa y la omite en tu computador. Para instalarla igual, agrega `--include-duplicates`. Necesita `claude` en el PATH para revisar los plugins; si no, dice "no comprobado". Las personales las busca en `CLAUDE_CONFIG_DIR`, o en `~/.claude` si no la defines: si usas perfiles, define esa variable antes de instalar.
+**Si ya tienes una por otra vía**, como un plugin, una skill personal o claude.ai, el script avisa y la omite en tu computador. Para instalarla igual, agrega `--include-duplicates`. Necesita `claude` en el PATH para revisar los plugins; si no, dice "no comprobado".
 
 `.claude/skills` debe ser una carpeta común. Si es un enlace, el script no instala nada.
 
@@ -232,10 +247,9 @@ La base cambia tres cosas en todas las sesiones de Claude Code del proyecto, use
 
 ### Sumar el catálogo a un proyecto que ya usa la base
 
-Si tu proyecto no tiene la carpeta `.claude/third-party-skills/`, tampoco tiene `refresh`: esa primera vez el catálogo se trae como una fusión. Si la URL de `.mcp.json` contiene `/v1/`, no sigas estos pasos: "Migrar una copia desde MCP v1" trae también el catálogo. Parte en una rama nueva y sin cambios pendientes:
+Si tu proyecto no tiene la carpeta `.claude/third-party-skills/`, tampoco tiene `refresh`: esa primera vez el catálogo se trae como una fusión. Si la URL de `.mcp.json` contiene `/v1/`, no sigas estos pasos: "Migrar una copia desde MCP v1" trae también el catálogo. Parte en una rama nueva y sin cambios pendientes, desde la raíz de tu proyecto. `BASE` es tu clon de esta base, actualizado:
 
 ```bash
-# Desde la raíz de tu proyecto; BASE es tu clon de esta base, actualizado
 BASE=~/ruta/a/claude-agentic-base
 
 git fetch "$BASE" main
@@ -245,11 +259,11 @@ git diff c30b88d FETCH_HEAD -- .claude ':(exclude).claude/third-party-skills/tes
 `c30b88d` es la última versión sin catálogo. Si hay conflictos, `git apply` termina con código 1 y aplica el resto. Lo normal es que aparezcan en `.claude/settings.json`: conserva tus permisos y agrega los bloques `env` y `skillOverrides` y las reglas nuevas de `ask` y `deny`. Si ya tenías un bloque `env`, une los dos en uno. Cuando los resuelvas:
 
 ```bash
-git diff FETCH_HEAD -- .claude/settings.json              # debe mostrar solo tus propios cambios
-python3 .claude/scripts/third-party-skills.py validate    # debe terminar con "Conforme"
+git diff FETCH_HEAD -- .claude/settings.json
+python3 .claude/scripts/third-party-skills.py validate
 ```
 
-`validate` no revisa `ask` ni `deny`, y de esas reglas dependen las confirmaciones. Por eso importa leer ese `git diff`. Después haz commit, integra la rama y sigue en "Elegir e instalar".
+El primero debe mostrar solo tus propios cambios, y el segundo, terminar con `Conforme`. `validate` no revisa `ask` ni `deny`, y de esas reglas dependen las confirmaciones. Por eso importa leer ese `git diff`. Después haz commit, integra la rama y sigue en "Elegir e instalar".
 
 ---
 
@@ -278,11 +292,11 @@ Sin una persona que confirme, por ejemplo con `claude -p`, las escrituras se den
 ### Verificador
 
 ```bash
-python3 .claude/scripts/check-atlassian-tools.py          # revisa los archivos, sin red
-python3 .claude/scripts/check-atlassian-tools.py --live   # además contrasta con el servidor
+python3 .claude/scripts/check-atlassian-tools.py
+python3 .claude/scripts/check-atlassian-tools.py --live
 ```
 
-`--live` necesita la conexión autorizada y no llama a ninguna operación de Atlassian. Si usas perfiles de Claude Code, define `CLAUDE_CONFIG_DIR` con la carpeta del perfil. Si `claude` no está en el PATH, indica su ruta con `--claude`.
+El primero revisa los archivos, sin red. El segundo además los contrasta con el servidor. `--live` necesita la conexión autorizada y no llama a ninguna operación de Atlassian. Si usas perfiles de Claude Code, define `CLAUDE_CONFIG_DIR` con la carpeta del perfil. Si `claude` no está en el PATH, indica su ruta con `--claude`.
 
 | Código | Significado |
 | --- | --- |
@@ -299,10 +313,9 @@ Tu copia usa v1 si la URL de `.mcp.json` contiene `/v1/`. [Atlassian anuncia](ht
 **Desde que cambies `.mcp.json` hasta que vuelvas a autorizar no tendrás acceso a Atlassian.** Haz la migración en una rama nueva y parte sin cambios pendientes.
 
 1. Si renombraste los agentes, devuelve a cada archivo su nombre original con `git mv`, sin hacer commit. El campo `name` no se toca.
-2. Trae los cambios de la base como una fusión, para conservar tus parámetros. `e980fed` es la última versión con v1:
+2. Trae los cambios de la base como una fusión, para conservar tus parámetros. `e980fed` es la última versión con v1. Corre esto desde la raíz de tu proyecto; `BASE` es tu copia local de esta base, actualizada:
 
    ```bash
-   # Desde la raíz de tu proyecto; BASE es tu copia local de esta base, actualizada
    BASE=~/ruta/a/claude-agentic-base
 
    git fetch "$BASE" main

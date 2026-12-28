@@ -342,3 +342,44 @@ Cuatro revisiones con agentes de solo lectura, sin acceso al razonamiento de qui
 - No se probó en Linux ni en Windows.
 
 **Un permiso denegado.** Claude Code rechazó un comando que escribía esta evidencia y hacía commit a la vez. No se repitió. La causa probable es que el texto nombraba un comando vetado. La evidencia se escribió con la herramienta de edición, y el commit se hizo aparte.
+
+### Estado final (T053)
+
+Corrido sobre el commit de T052, `78c8b16`.
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-27 | Pruebas sin red (§1) | Pasan | 149 de 149 del script, 4 de 4 de `visual-docs` y el verificador de Atlassian conforme. Este último no se contrastó con el servidor | Conforme |
+| 2026-12-27 | `validate`, `list` y `show archify` (§2) | Código 0 y once skills | Código 0 y las once disponibles | Conforme |
+| 2026-12-27 | Quitar `approved` en una copia (§2) | Código 1, nombra la ficha | `archify.versions[0].approved: falta`, código 1 | Conforme |
+| 2026-12-27 | Archivos versionados (§7) | Sin skills instaladas, selección, espacios sobrantes, rutas locales ni emojis | Ninguno | Conforme |
+| 2026-12-27 | Peso agregado (SC-003) | 200 KB, a lo sumo | 198,7 KB: 1.112.232 bytes en 139 archivos, sin las pruebas del script | Conforme, con 1,3 KB de margen |
+| 2026-12-27 | Repositorio `Skills` de origen (SC-012) | Igual que al partir | 9.749 archivos y las dos huellas de la línea base | Conforme |
+
+### Resultado por criterio (T054)
+
+| Criterio | Resultado | Evidencia |
+| --- | --- | --- |
+| SC-001 | Cumplido | Once fichas completas, ninguna excluida. "Historia 1" |
+| SC-002 | Cumplido | Once análisis del mismo commit, con aprobación fechada. "Historia 1" |
+| SC-003 | Cumplido | 198,7 de 200 KB. "Estado final" |
+| SC-004 | Cumplido | 1,1 de 20 KB. "Historia 2" |
+| SC-005 | Cumplido | Las once idénticas en un segundo clon. "Historia 2" |
+| SC-006 | Cumplido | Las cuatro alteraciones detectadas. "Historia 3" |
+| SC-007 | Cumplido | Pruebas sin red, con un corte antes y después de cada escritura. "Historia 2" |
+| SC-008 | Cumplido | 0 duplicados con los plugins activos. "Historia 4" |
+| SC-009 | Cumplido en la segunda corrida | La primera generó un plan paralelo, y se ajustó la regla 10. "Historia 4" |
+| SC-010 | Cumplido | 10 de 10. "Historia 4" |
+| SC-011 | Pendiente | Es T050, del dueño. Un agente sin contexto lo logró. "Historia 5" |
+| SC-012 | Cumplido | 0 archivos modificados. "Estado final" |
+| SC-013 | Cumplido | 0 envíos. "HyperFrames en vivo" |
+| SC-014 | Cumplido | Siempre 0.10.76. "HyperFrames en vivo" |
+| SC-015 | Cumplido | 0 de 8. "Historia 4" |
+| SC-016 | Cumplido con `--from`. Falta contra la base publicada | `refresh` contra `main` da código 2 hasta el merge, porque ahí aún no está el catálogo. "Historia 3" |
+
+### Lo que queda
+
+- **T050**, el dueño sigue el README en un proyecto vacío.
+- **`refresh` contra `main`**, después del merge.
+- **Peso**: quedan 1,3 KB antes del tope de SC-003, y cada análisis pesa entre 2 y 13 KB. La próxima skill o versión casi seguro lo pasará, y ninguna prueba lo vigila. Hay que decidir entre fijar otro tope o dejar los análisis fuera de la copia.
+- **HyperFrames 0.10.77** se publicó durante esta corrida. El catálogo sigue en 0.10.76, la versión analizada.

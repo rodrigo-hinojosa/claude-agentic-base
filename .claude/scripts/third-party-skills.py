@@ -17,7 +17,7 @@ Uso, desde cualquier carpeta del proyecto:
     --yes                  aplica sin preguntar
     --include-duplicates   instala también las que ya tienes por otra vía
     --discard-changes      deja que update y remove borren cambios locales
-    --from <base>          refresh usa esa copia de la base: una carpeta o su dirección
+    --from <base>          install, update y refresh usan esa copia de la base: una carpeta o su dirección
 
 Para quien mantiene la base:
 
@@ -1242,6 +1242,16 @@ def install(options):
 
         chosen = {*selection, *(skill["name"] for skill, *_ in plan)}
         plan = [item for item in plan if item[0]["name"] not in omitted or item[0]["name"] not in selection]
+        if any(not ready and skill["name"] not in omitted for skill, _, _, ready in plan):
+            gone, offered = compare_with_base(catalog, selection, options.source), []
+            for item in plan:
+                name, reason = item[0]["name"], gone.get((item[0]["name"], item[1]["commit"]))
+                if reason:
+                    print(f"{name}: no se instala. {reason}")
+                    codes.append(1)
+                else:
+                    offered.append(item)
+            plan = offered
         if not plan:
             return worst(codes)
         for skill, version, found, ready in plan:
@@ -1427,6 +1437,19 @@ def update(options):
             except Stop as stop:
                 print(stop)
                 codes.append(stop.code)
+        if plan:
+            gone, offered = compare_with_base(catalog, selection, options.source), []
+            for steps in plan:
+                lost = {skill["name"]: gone[skill["name"], target["commit"]] for skill, target, *_ in steps
+                        if (skill["name"], target["commit"]) in gone}
+                if not lost:
+                    offered.append(steps)
+                    continue
+                codes.append(1)
+                for name in (skill["name"] for skill, *_ in steps):
+                    print(f"{name}: no se actualiza" + (f". {lost[name]}" if name in lost else
+                          f", porque comparte una variable con {', '.join(lost)}."))
+            plan = offered
         if not plan:
             return worst(codes)
 
@@ -1588,26 +1611,79 @@ def cited_reviews(catalog):
             for entry in ([skill["excluded"]] if skill["status"] == "excluded" else skill["versions"])}
 
 
+def receive_base(source, outcome):
+    """(catálogo, su contenido, lector de análisis, origen) de otra copia de la base, ya comprobada."""
+    read, origin = read_base(source)
+    content = read("catalog.json")
+    if content is None:
+        raise Stop(f"{origin} no tiene .claude/third-party-skills/catalog.json.")
+    catalog = read_catalog(content)
+
+    @functools.lru_cache(None)
+    def received(file):
+        content = read(file)
+        try:
+            return None if content is None else content.decode("utf-8")
+        except UnicodeDecodeError:
+            raise Stop(f"{file} de la base no está en UTF-8.", 1)
+
+    problems = list(check_catalog(catalog, received))
+    if problems:
+        raise Stop(f"El catálogo de la base no es válido. {outcome}:\n" + "\n".join(map(shown, problems)), 1)
+    return catalog, content, received, origin
+
+
+def compare_with_base(catalog, selection, source):
+    """{(skill, commit): motivo} de lo que la base ya no ofrece. Se detiene si una ficha no coincide.
+
+    Un proyecto no tiene los análisis: sin esto, nada delataría una ficha alterada. Se compara cada
+    versión, y no solo las pedidas. Que la base tenga otras versiones o textos no es una diferencia.
+    """
+    if is_base() and not source:
+        print("Catálogo comparado con la base: esta copia")
+        return {}
+    outcome = "No se instaló nada"
+    try:
+        base, _, received, origin = receive_base(source, outcome)
+    except Stop as stop:
+        message = str(stop) if outcome in str(stop) else f"{stop} {outcome}."
+        raise Stop(message + ("" if source else "\nPara comparar con otra copia de la base, como tu clon, "
+                                                "agrega --from <carpeta>."), stop.code)
+    gone, problems, skills = {}, [], by_name(base)
+    for skill in catalog["skills"]:
+        name, chosen = skill["name"], skill["name"] in selection
+        known = skills.get(name)
+        for version in skill["versions"]:
+            commit = version["commit"]
+            if known and known["status"] == "excluded":
+                gone[name, commit] = (
+                    f"La base la excluyó el {show_date(known['excluded']['date'])}. "
+                    f"{sentence(known['excluded']['reason'])} Trae el catálogo con refresh"
+                    f"{' y quítala con remove' if chosen else ''}.")
+                continue
+            approved = find_version(known, commit) if known else None
+            if not approved:
+                problems.append(f"{name} {commit[:7]}: la base no tiene esa versión")
+                continue
+            if approved["status"] == "retired":
+                gone[name, commit] = (
+                    f"La base retiró la versión {approved['label']} el {show_date(approved['retired']['date'])}. "
+                    f"{sentence(approved['retired']['reason'])} Trae el catálogo con refresh y "
+                    f"{'cámbiala con update' if chosen else 'repite el comando'}.")
+            # Con el estado que tiene en la base: un retiro suele traer un hallazgo grave que nadie aceptó.
+            problems += check_review(version["review"], name, received, True, {**version, "status": approved["status"]})
+    if problems:
+        raise Stop(f"El catálogo de este proyecto no coincide con la base, {origin}. {outcome}:\n"
+                   + "\n".join(map(shown, problems))
+                   + f"\nTráelo de nuevo con refresh{' y el mismo --from' if source else ''}.", 1)
+    print(f"Catálogo comparado con la base: {origin}")
+    return gone
+
+
 def refresh(options):
     with exclusive():
         reject_links(in_state("reviews"))
-        read, origin = read_base(options.source)
-        content = read("catalog.json")
-        if content is None:
-            raise Stop(f"{origin} no tiene .claude/third-party-skills/catalog.json.")
-        new = read_catalog(content)
-
-        @functools.lru_cache(None)
-        def received(file):
-            content = read(file)
-            try:
-                return None if content is None else content.decode("utf-8")
-            except UnicodeDecodeError:
-                raise Stop(f"{file} de la base no está en UTF-8.", 1)
-
-        problems = list(check_catalog(new, received))
-        if problems:
-            raise Stop("El catálogo de la base no es válido. No se cambió nada:\n" + "\n".join(map(shown, problems)), 1)
+        new, content, received, origin = receive_base(options.source, "No se cambió nada")
         try:
             old = load_catalog()
         except Stop as stop:
@@ -1774,6 +1850,8 @@ def build_parser():
     command.add_argument("--all", action="store_true", help="todas las disponibles")
     command.add_argument("--include-duplicates", action="store_true",
                          help="instala también las que ya tienes por otra vía")
+    command.add_argument("--from", dest="source", metavar="BASE",
+                         help="compara el catálogo con esa copia de la base: carpeta o dirección")
     command.add_argument("--yes", action="store_true", help="aplica sin preguntar")
     command.set_defaults(run=install)
 
@@ -1783,6 +1861,8 @@ def build_parser():
     command = commands.add_parser("update", allow_abbrev=False, help="lleva las elegidas a la versión vigente")
     command.add_argument("skills", nargs="*", metavar="skill")
     command.add_argument("--discard-changes", action="store_true", help="permite perder cambios locales")
+    command.add_argument("--from", dest="source", metavar="BASE",
+                         help="compara el catálogo con esa copia de la base: carpeta o dirección")
     command.add_argument("--yes", action="store_true", help="aplica sin preguntar")
     command.set_defaults(run=update)
 

@@ -181,7 +181,7 @@ python3 .claude/scripts/third-party-skills.py show webapp-testing
 python3 .claude/scripts/third-party-skills.py install webapp-testing
 ```
 
-`list` muestra las once con su peso; `show`, los requisitos, envíos de datos y avisos de una; e `install`, el plan, y pregunta antes de instalar.
+`list` muestra las once con su peso; `show`, los requisitos, envíos de datos y avisos de una; e `install`, el plan, y pregunta antes de instalar. Antes del plan compara tu catálogo con el de la base, así que necesita acceso a ella. Si una ficha no coincide, no instala nada.
 
 1. Revisa el plan y responde `s`. Acepta varios nombres, o `--all`.
 2. Instala tú los requisitos que muestra la ficha. El script avisa cuáles no encuentra, pero no los instala. Si dice "no comprobado", no tiene cómo saberlo, aunque ya esté instalado.
@@ -213,10 +213,10 @@ Cuatro skills se usan solo cuando escribes su comando: `/anatomy`, `/archify`, `
 
 | Para | Comando |
 | --- | --- |
-| Instalar las del proyecto después de clonarlo | `install` |
+| Instalar las del proyecto después de clonarlo | `install`, o `install --from <carpeta>` para compararlas con tu clon de la base |
 | Comprobar que nadie las cambió y que siguen vigentes | `verify` |
 | Traer el catálogo vigente, desde el repositorio publicado de la base | `refresh`, o `refresh --from <carpeta>` para usar tu clon |
-| Pasar a la versión vigente del catálogo | `update`, o `update <skill>` |
+| Pasar a la versión vigente del catálogo | `update`, o `update <skill>`. También acepta `--from <carpeta>` |
 | Quitar una | `remove <skill>` |
 
 Todos van después de `python3 .claude/scripts/third-party-skills.py`. `install`, `update`, `remove` y `refresh` muestran el plan y preguntan. Sin una terminal que responda, no cambian nada y piden `--yes`. Si cambiaste a mano una skill instalada, `update` y `remove` no la tocan, salvo que agregues `--discard-changes`.
@@ -230,14 +230,20 @@ Para actualizar: `refresh`, que muestra en su plan qué cambia, luego `update` y
 | 2 | No se pudo completar, por ejemplo sin red, o el comando está mal escrito. No quedó ningún cambio |
 | 3 | Falta confirmar. No cambió nada |
 
-**Sin red o en la nube.** Al clonar, las skills no están hasta que corras `install`, que necesita internet. Lo mismo vale para una sesión de Claude Code en la nube.
+**Sin red o en la nube.** Al clonar, las skills no están hasta que corras `install`, que necesita internet y acceso a la base. Lo mismo vale para una sesión de Claude Code en la nube.
+
+**Si tu base es privada o no responde**, `install`, `update` y `refresh` se detienen sin cambiar nada, porque el script nunca usa credenciales. Indica tu clon de la base, actualizado. Vale solo para ese comando:
+
+```bash
+python3 .claude/scripts/third-party-skills.py install webapp-testing --from ~/ruta/a/claude-agentic-base
+```
 
 ### Qué cubre la seguridad y qué no
 
 Cada versión se analizó antes de entrar al catálogo, y el script comprueba que lo descargado sea exactamente eso. El análisis de cada una está en `.claude/third-party-skills/reviews/`. Conviene saber:
 
 - **Lo que una skill descarga al usarse no se analizó por dentro.** La ficha dice qué es y en qué versión. Tampoco los requisitos que instalas tú.
-- **Un retiro no te avisa solo.** Si aparece un problema, la ficha se marca como retirada en la base. Te enteras al correr `refresh` y `verify`. Si pasa, usa `update` para pasar a la versión vigente, o `remove` si no hay otra.
+- **Un retiro no te avisa solo.** Si aparece un problema, la ficha se marca como retirada en la base. Desde ahí `install` y `update` no la instalan, aunque tu catálogo todavía la muestre vigente. De una que ya tienes instalada te enteras al correr `refresh` y `verify`. Si pasa, usa `update` para pasar a la versión vigente, o `remove` si no hay otra.
 - **Los límites rigen solo dentro de Claude Code**, y están en `.claude/settings.json`. No alcanzan a un plugin que traiga la misma skill, a las skills de claude.ai ni a tu propia terminal.
 - **Las confirmaciones reconocen formas conocidas de cada comando.** Escrito de otra manera podría pasar sin preguntar. La regla 10 dice qué está bloqueado y qué es solo una instrucción.
 

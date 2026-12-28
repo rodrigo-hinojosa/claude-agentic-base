@@ -48,3 +48,26 @@ El peso es la suma de los archivos que entrega `git archive <commit> .claude .sp
 | --- | --- | --- |
 | `Case.setUp`, preparación común | Crea la carpeta `tests` | Así se reconoce la base (D1) |
 | `test_warns_about_what_would_be_lost` | Al final exige que la carpeta de análisis quede igual | Antes exigía que `refresh` borrara dos, y FR-019 lo prohíbe en la base |
+
+## Historia 2: instalar con la misma protección
+
+Las pruebas en vivo usaron copias de la rama en carpetas temporales, con el script nuevo y sin `reviews/`, contra la base publicada en `a7313c4`.
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-28 | T011 a T013, 15 pruebas antes del código | Fallan | Fallan 14. La otra comprueba qué diferencias no deben detener a un proyecto, y ya pasaba | Conforme |
+| 2026-12-28 | T014 a T017, suite completa | Pasan | 174 de 174. Las de `refresh` no cambiaron | Conforme |
+| 2026-12-28 | T017, seis errores provocados en la comparación, uno por vez | Las pruebas los detectan | Los seis | Conforme |
+| 2026-12-28 | T019, instalar con el catálogo intacto | Se instala, y el plan muestra la base y su commit | Código 0. El plan dice con qué dirección y commit se comparó | Conforme |
+| 2026-12-28 | T019, repetir sin red | Código 0, sin consultar la base | Código 0 y 0 cambios, con la red bloqueada por el sistema | Conforme |
+| 2026-12-28 | T019, huella alterada en otra skill, commit alterado, y `archify` sin su hallazgo aceptado (SC-006) | Código 1 y 0 cambios | Código 1 en los tres. Nombra la ficha y el dato. 0 archivos cambiados | Conforme |
+| 2026-12-28 | T019, dirección de la base que no existe (SC-006) | Código 2 y 0 cambios | Código 2. Dice la dirección y cómo usar `--from`. 0 archivos cambiados | Conforme |
+| 2026-12-28 | T019, lo mismo con `--from` a un clon (SC-012) | Se instala | Código 0 | Conforme |
+| 2026-12-28 | T019, lo mismo con una ficha alterada (SC-012) | Código 1 | Código 1 y 0 cambios | Conforme |
+| 2026-12-28 | T019, versión retirada solo en la base, junto con otra skill (SC-011) | Esa no se instala, la otra sí | Código 1, con fecha y motivo. Solo se instaló la otra | Conforme |
+| 2026-12-28 | T019, skill excluida solo en la base, junto con otra (SC-011) | Igual | Igual | Conforme |
+| 2026-12-28 | T019, `--from` a un proyecto sin análisis (FR-018) | Código 1 y 0 cambios | Código 1, nombra los que faltan. 0 archivos cambiados | Conforme |
+
+Tiempo de `install` hasta mostrar el plan, tres corridas: 2,2, 2,9 y 2,5 segundos contra la base publicada, y 0,1 contra un clon.
+
+El mensaje de una versión retirada se corrigió después del recorrido, porque era confuso cuando la versión es una fecha. Se repitió ese caso y la suite completa.

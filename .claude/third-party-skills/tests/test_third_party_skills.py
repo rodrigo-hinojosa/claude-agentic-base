@@ -2161,17 +2161,24 @@ class Kept(Project):
 class Adopted(Project):
     """Un proyecto que usa la base: sin sus pruebas ni sus análisis, que quedan en self.base."""
 
-    REVIEWS = 5  # dos versiones de alpha, una de beta, una de delta y la exclusión de gamma
-
     def setUp(self):
         super().setUp()
-        self.selection({"alpha": self.new, "beta": self.new})
-        self.expect(0, "install", "--yes")
         self.base = self.temporary / "base/.claude/third-party-skills"
         self.base.mkdir(parents=True)
         shutil.copy(self.state / "catalog.json", self.base)
         (self.state / "reviews").rename(self.base / "reviews")
         (self.state / "tests").rmdir()
+
+
+class Offline(Adopted):
+    """Lo que hace un proyecto sin consultar la base."""
+
+    REVIEWS = 5  # dos versiones de alpha, una de beta, una de delta y la exclusión de gamma
+
+    def setUp(self):
+        super().setUp()
+        self.selection({"alpha": self.new, "beta": self.new})
+        self.expect(0, "install", "--from", self.temporary / "base", "--yes")
         self.patch("git", mock.Mock(side_effect=AssertionError("no debe usar la red")))
 
     def keep(self, *names):
@@ -2253,6 +2260,291 @@ class Adopted(Project):
         output = self.unchanged(0, "validate", text=("es la base", "un análisis por versión"))
         self.assertEqual(output.splitlines()[-1], "Conforme: 4 skills")
         self.assertNotIn("Sin comprobar", output)
+
+
+class Compared(Adopted):
+    """Un proyecto compara su catálogo con el de la base antes de instalar o actualizar."""
+
+    BASE = "https://github.com/acme/base"
+
+    def setUp(self):
+        super().setUp()
+        self.clone = self.temporary / "base"
+        self.remote = Origin(self.temporary / "remote")
+        self.reachable, self.visits, read = True, [], tps.read_base
+
+        def address(repository):
+            if repository != self.BASE:
+                return self.origin.folder.as_uri()
+            return self.remote.folder.as_uri() if self.reachable else "file:///no-existe"
+
+        def visit(source):
+            self.visits.append(source)
+            return read(source)
+
+        self.patch("clone_url", address)
+        self.patch("read_base", visit)
+        self.publish()
+
+    def publish(self, catalog=None):
+        """Publica en la base ese catálogo. El del proyecto no cambia."""
+        if catalog:
+            (self.base / "catalog.json").write_text(json.dumps(catalog))
+        shutil.rmtree(self.remote.folder / ".claude", ignore_errors=True)
+        shutil.copytree(self.clone / ".claude", self.remote.folder / ".claude")
+        self.commit = self.remote.commit()
+
+    def in_base(self, action, *args, **changes):
+        """Escribe un análisis en la base y no en el proyecto."""
+        with mock.patch.object(self, "state", self.base):
+            return action(*args, **changes)
+
+    def agree(self):
+        """La base y el proyecto quedan con el catálogo de la prueba."""
+        self.save()
+        self.publish(self.catalog)
+
+    # --- Qué cuenta como distinto ---
+
+    def test_an_intact_catalog_installs(self):
+        output = self.unchanged(3, "install", "alpha", text=("comparado con la base", self.BASE, self.commit[:7]))
+        self.assertLess(output.index(self.commit[:7]), output.index("alpha v2:"))
+        self.assertEqual(self.visits, [None])
+        self.expect(0, "install", "alpha", "beta", "--yes")
+        self.assertEqual(self.visits, [None, None])  # una por comando, no una por skill
+        self.assertEqual(self.selection(), {"alpha": self.new, "beta": self.new})
+        self.assertFalse((self.state / "reviews").exists())
+
+    def test_any_changed_entry_stops_everything(self):
+        """También si la ficha alterada no es de la skill que se pide."""
+        self.in_base(self.review, "alpha", self.new, [("H1", "Media"), ("H2", "Grave")],
+                     fingerprint=self.catalog["skills"][0]["versions"][0]["fingerprint"])
+        risk = {"finding": "H2", "reason": "Motivo", "date": "2026-12-27"}
+        self.catalog["skills"][0]["versions"][0]["accepted_risks"] = [risk]
+        self.in_base(self.review, "alpha", "8" * 40)  # un análisis sin aprobar: ninguna ficha de la base lo cita
+        self.agree()
+        self.expect(3, "install", "alpha", text="H2: Motivo")
+        good = copy.deepcopy(self.catalog)
+        new, old = (lambda c: c["skills"][0]["versions"][0]), (lambda c: c["skills"][0]["versions"][1])
+        moved = lambda commit: {"commit": commit, "review": f"reviews/alpha-{commit[:7]}.md"}
+        cases = {
+            "commit": (lambda c: new(c).update(moved("7" * 40)), "alpha 7777777"),
+            "resto del commit": (lambda c: new(c).update(commit=self.new[:7] + "0" * 33), f"alpha {self.new[:7]}"),
+            "huella": (lambda c: new(c).update(fingerprint="0" * 64), f"alpha-{self.new[:7]}.md: Huella"),
+            "huella de una versión anterior": (
+                lambda c: old(c).update(fingerprint="0" * 64), f"alpha-{self.old[:7]}.md: Huella"),
+            "análisis sin aprobar en la base": (
+                lambda c: new(c).update(moved("8" * 40), fingerprint=sha("alpha" + "8" * 40), accepted_risks=[]),
+                "alpha 8888888"),
+            "hallazgo aceptado que falta": (lambda c: new(c).update(accepted_risks=[]), "H2 es grave"),
+            "hallazgo aceptado que sobra": (
+                lambda c: new(c)["accepted_risks"].append({**risk, "finding": "H1"}), "alpha: acepta H1"),
+            "skill que la base no tiene": (
+                lambda c: c["skills"].append(self.skill("omega", [self.version("omega", "9" * 40)])), "omega 9999999"),
+        }
+        for name, (change, text) in cases.items():
+            self.catalog = copy.deepcopy(good)
+            change(self.catalog)
+            self.save()
+            self.expect(0, "validate")  # sin la base, nada lo delata
+            for asked in ("alpha", "beta"):
+                with self.subTest(name, asked=asked):
+                    self.unchanged(1, "install", asked, "--yes", text=(
+                        "no coincide con la base", self.BASE, text, "No se instaló nada", "refresh"))
+        self.catalog = good
+        self.save()
+        self.expect(0, "install", "alpha", "beta", "--yes")
+
+    def test_what_the_base_may_change_without_stopping_a_project(self):
+        """Una versión más nueva, una skill nueva, otros textos, o una que este proyecto tiene excluida."""
+        base = copy.deepcopy(self.catalog)
+        alpha = base["skills"][0]
+        alpha.update(purpose="Otro texto", notes=["Aviso nuevo"])
+        alpha["versions"][0]["status"] = "previous"
+        alpha["versions"].insert(0, self.version("alpha", "8" * 40, label="v3"))
+        base["skills"][2] = self.skill("gamma", [self.version("gamma", "6" * 40)])
+        base["skills"].append(self.skill("omega", [self.version("omega", "9" * 40)]))
+        for name, commit in (("alpha", "8" * 40), ("gamma", "6" * 40), ("omega", "9" * 40)):
+            self.in_base(self.review, name, commit)
+        self.publish(base)
+        self.expect(0, "install", "alpha", "--yes", text="instalada, v2")
+        self.assertEqual(self.selection(), {"alpha": self.new})
+
+    def test_a_corrected_review_asks_for_the_new_catalog(self):
+        """Nadie alteró la ficha: la base encontró después un hallazgo grave, y lo aceptó."""
+        base = copy.deepcopy(self.catalog)
+        version = base["skills"][0]["versions"][0]
+        version["accepted_risks"] = [{"finding": "H2", "reason": "Motivo", "date": "2026-12-28"}]
+        self.in_base(self.review, "alpha", self.new, [("H2", "Grave")], fingerprint=version["fingerprint"])
+        self.publish(base)
+        self.unchanged(1, "install", "beta", "--yes", text=("H2 es grave", "refresh"))
+        self.expect(0, "refresh", "--yes")
+        self.expect(0, "install", "beta", "--yes")
+
+    # --- Con qué copia de la base ---
+
+    def test_an_unreachable_base_changes_nothing(self):
+        self.reachable = False
+        output = self.unchanged(2, "install", "alpha", "--yes", text=(self.BASE, "No se instaló nada", "--from"))
+        self.assertNotIn("no coincide", output)
+        self.expect(0, "install", "alpha", "--from", self.clone, "--yes", text=str(self.clone))
+        self.assertEqual(self.visits, [None, str(self.clone)])
+        self.catalog["skills"][1]["versions"][0]["fingerprint"] = "0" * 64
+        self.save()
+        self.unchanged(1, "install", "beta", "--from", self.clone, "--yes", text=("Huella", str(self.clone)))
+
+    def test_another_address_of_the_base(self):
+        other = "https://github.com/otra/base"
+        self.catalog["source"]["repository"] = other
+        self.save()
+        address = tps.clone_url
+        self.patch("clone_url", lambda repository: "file:///no-existe" if repository == other else address(repository))
+        self.unchanged(2, "install", "alpha", "--yes", text=other)
+        self.expect(0, "install", "alpha", "--from", self.BASE, "--yes", text=(self.BASE, self.commit[:7]))
+        self.assertEqual(json.loads((self.state / "catalog.json").read_text())["source"]["repository"], other)
+
+    def test_only_a_valid_copy_of_the_base_counts(self):
+        empty = self.temporary / "empty"
+        empty.mkdir()
+        for source in (empty, "https://github.com/a/b/c", "otra"):
+            with self.subTest(source):
+                self.unchanged(2, "install", "alpha", "--from", source, "--yes", text="no es una copia de la base")
+        # Un proyecto sin análisis, como este, no puede hacer de base.
+        self.unchanged(1, "install", "alpha", "--from", self.project, "--yes", text=(
+            f"reviews/alpha-{self.new[:7]}.md: no existe", "No se instaló nada"))
+        broken = copy.deepcopy(self.catalog)
+        broken["skills"][3]["versions"][0].pop("approved")
+        self.publish(broken)
+        self.unchanged(1, "install", "alpha", "--yes", text=("delta.versions[0].approved: falta", "--from"))
+
+    def test_the_base_is_read_only_when_something_changes(self):
+        self.expect(0, "install", "alpha", "beta", "--yes")
+        self.visits.clear()
+        self.reachable = False
+        for args in (("install",), ("install", "alpha"), ("update",), ("list",), ("show", "alpha"), ("verify",),
+                     ("validate",)):
+            self.unchanged(0, *args)
+        self.expect(0, "remove", "beta", "--yes")
+        (self.state / "selection.json").unlink()
+        self.expect(0, "install", "alpha", "--yes", text="agregada a la selección")
+        personal = self.config / "skills/beta/SKILL.md"
+        personal.parent.mkdir(parents=True)
+        personal.write_text("---\nname: beta\n---\n")
+        self.expect(0, "install", "beta", "--yes", text="Se omite en esta máquina")
+        self.assertEqual(self.visits, [])
+        self.unchanged(2, "install", "beta", "--include-duplicates", "--yes", text=self.BASE)
+
+    # --- Lo que la base retiró ---
+
+    def retire(self, version, **changes):
+        version.update(status="retired", retired={"date": "2027-01-10", "reason": "Filtraba datos"}, **changes)
+
+    def test_retired_or_excluded_only_in_the_base(self):
+        """Esa no se instala y las demás siguen. Un hallazgo grave que explica el retiro no es una alteración."""
+        retired, excluded = copy.deepcopy(self.catalog), copy.deepcopy(self.catalog)
+        version = retired["skills"][0]["versions"][0]
+        self.retire(version)
+        excluded["skills"][0].update(versions=[], status="excluded", excluded={
+            "reason": "Filtraba datos", "date": "2027-01-10", "review": f"reviews/alpha-{self.new[:7]}.md"})
+        self.in_base(self.review, "alpha", self.new, [("H7", "Grave")], fingerprint=version["fingerprint"])
+        for name, base, state in (("retirada", retired, "retiró la versión v2"), ("excluida", excluded, "excluyó")):
+            with self.subTest(name):
+                self.publish(base)
+                output = self.expect(1, "install", "alpha", "beta", "--yes", text=(
+                    state, "10-01-2027", "Filtraba datos", "refresh", "beta: instalada"))
+                self.assertNotIn("alpha v2:", output)
+                self.assertFalse(self.installed("alpha").exists())
+                self.assertEqual(self.selection(), {"beta": self.new})
+                self.unchanged(1, "install", "alpha", "--yes", text="Filtraba datos")
+                self.reset({})
+
+    def test_a_retired_version_does_not_hide_a_changed_entry(self):
+        base = copy.deepcopy(self.catalog)
+        self.retire(base["skills"][0]["versions"][0])
+        self.publish(base)
+        self.catalog["skills"][0]["versions"][0]["fingerprint"] = "0" * 64
+        self.save()
+        self.unchanged(1, "install", "beta", "--yes", text=("no coincide con la base", "Huella"))
+
+    def test_only_the_version_to_install_matters(self):
+        base = copy.deepcopy(self.catalog)
+        self.retire(base["skills"][0]["versions"][1])
+        self.publish(base)
+        self.expect(0, "install", "alpha", "--yes")
+        self.reset({"alpha": self.old})
+        self.unchanged(1, "install", "--yes", text=("retiró la versión v1", "Filtraba datos"))
+
+    # --- update ---
+
+    def test_update_compares_too(self):
+        """Aunque no esté instalada en esta máquina: cambia la versión que instalará el resto del equipo."""
+        self.selection({"alpha": self.old, "beta": self.new})
+        self.expect(0, "install", "beta", "--yes")
+        self.visits.clear()
+        self.unchanged(3, "update", text=("alpha: v1 → v2", "comparado con la base", self.commit[:7]))
+        self.assertEqual(self.visits, [None])
+        fingerprint, version = self.catalog["skills"][1]["versions"][0]["fingerprint"], self.catalog["skills"][3]
+        version["versions"][0]["fingerprint"] = "0" * 64
+        self.save()
+        self.unchanged(1, "update", "--yes", text=("no coincide con la base", "Huella", "No se instaló nada"))
+        version["versions"][0]["fingerprint"] = sha("delta" + "e" * 40)
+        self.save()
+        self.reachable = False
+        self.unchanged(2, "update", "--yes", text=(self.BASE, "--from"))
+        self.expect(0, "update", "--from", self.clone, "--yes")
+        self.assertEqual(self.selection(), {"alpha": self.new, "beta": self.new})
+        # Reponer una modificada también descarga.
+        (self.installed("beta") / "SKILL.md").write_text("mi cambio")
+        self.unchanged(2, "update", "beta", "--discard-changes", "--yes", text=self.BASE)
+        self.reachable = True
+        self.expect(0, "update", "beta", "--discard-changes", "--yes")
+        self.assertEqual(self.fingerprint("beta"), fingerprint)
+
+    def two_versions_of_beta(self, **changes):
+        beta = self.catalog["skills"][1]
+        newest = self.in_base(self.real, "beta", self.old, label="v2",
+                              license={"id": "Apache-2.0", "file": "LICENSE", "added": True}, **changes)
+        beta["versions"][0].update(status="previous", settings={})
+        beta["versions"].insert(0, newest)
+
+    def test_update_skips_what_the_base_retired(self):
+        self.two_versions_of_beta()
+        self.agree()
+        self.selection({"alpha": self.old, "beta": self.new})
+        base = copy.deepcopy(self.catalog)
+        self.retire(base["skills"][0]["versions"][0])
+        self.publish(base)
+        output = self.expect(1, "update", "--yes", text=("alpha: no se actualiza", "retiró la versión v2", "10-01-2027",
+                                                         "Filtraba datos", "refresh", "beta: v1 → v2"))
+        self.assertNotIn("alpha: v1", output)
+        self.assertEqual(self.selection(), {"alpha": self.old, "beta": self.old})
+        self.unchanged(1, "update", "--yes", text="Filtraba datos")
+
+    def test_update_never_splits_a_group(self):
+        self.two_versions_of_beta(settings={"SHARED": "2"})
+        self.catalog["skills"][0]["versions"][0]["settings"] = {"SHARED": "2"}
+        self.settings["env"] = {"SHARED": "2"}
+        self.agree()
+        self.selection({"alpha": self.old, "beta": self.new})
+        self.expect(3, "update", text="juntas")
+        base = copy.deepcopy(self.catalog)
+        self.retire(base["skills"][0]["versions"][0])
+        self.publish(base)
+        self.unchanged(1, "update", "beta", "--yes", text=(
+            "alpha: no se actualiza", "Filtraba datos", "beta: no se actualiza", "comparte una variable con alpha"))
+
+    # --- En la base ---
+
+    def test_the_base_uses_its_own_reviews(self):
+        (self.state / "tests").mkdir()
+        shutil.copytree(self.base / "reviews", self.state / "reviews")
+        self.reachable = False
+        self.expect(0, "install", "alpha", "--yes", text="esta copia")
+        self.assertEqual(self.visits, [])
+        other = copy.deepcopy(self.catalog)
+        self.retire(other["skills"][1]["versions"][0])
+        self.publish(other)
+        self.unchanged(1, "install", "beta", "--from", self.clone, "--yes", text="Filtraba datos")
 
 
 if __name__ == "__main__":

@@ -20,7 +20,7 @@ Configuración reutilizable de Claude Code en **dos carpetas**: `.claude/` (regl
 | `.claude/agents/` | Sí | Los tres agentes de rol del patrón plan→gate→ejecución: `product-owner`, `developer`, `atlassian-executor` |
 | `.claude/contracts/` | Sí | Autoridad runtime del patrón de escritura gobernada: `write-plan.md` (plan sellado por hash) y `publish-authorization.md` (autorización de push por rama) |
 | `.claude/scripts/` | Sí | `check-atlassian-tools.py`: comprueba que la conexión, los permisos y las herramientas de Atlassian que declaran skills y agentes calcen con MCP v2. `third-party-skills.py`: instala y mantiene las skills de terceros |
-| `.claude/third-party-skills/` | Sí | Catálogo de skills de terceros, con el análisis de seguridad de cada una. No trae su contenido |
+| `.claude/third-party-skills/` | Sí | Catálogo de skills de terceros. No trae su contenido, y sus análisis de seguridad quedan solo en la base |
 | `.claude/output-styles/` | Sí | Estilos `socio-estrategico` y `redaccion-producto` |
 | `.claude/commands/` | Sí | README: formato de comandos heredado (se recomienda skills) |
 | `.claude/workflows/` | Sí | README: cómo se generan y guardan los dynamic workflows |
@@ -240,7 +240,16 @@ python3 .claude/scripts/third-party-skills.py install webapp-testing --from ~/ru
 
 ### Qué cubre la seguridad y qué no
 
-Cada versión se analizó antes de entrar al catálogo, y el script comprueba que lo descargado sea exactamente eso. El análisis de cada una está en `.claude/third-party-skills/reviews/`. Conviene saber:
+Cada versión se analizó antes de entrar al catálogo, y el script comprueba que lo descargado sea exactamente eso. Los análisis están solo en la base: no se copian a tu proyecto, y `show` da el enlace al de cada versión. Los hallazgos graves que la base aceptó, con su motivo, sí están en tu catálogo.
+
+Qué se comprueba depende de la copia, y `validate` dice cuál es:
+
+| Copia | Qué se comprueba |
+| --- | --- |
+| La base | Que cada versión y cada skill excluida tenga su análisis, del mismo commit y la misma huella |
+| Un proyecto | Que el catálogo no tenga errores. `install`, `update` y `refresh` comprueban además que la base tenga todos sus análisis, y los dos primeros, que tus fichas coincidan con las suyas |
+
+Conviene saber:
 
 - **Lo que una skill descarga al usarse no se analizó por dentro.** La ficha dice qué es y en qué versión. Tampoco los requisitos que instalas tú.
 - **Un retiro no te avisa solo.** Si aparece un problema, la ficha se marca como retirada en la base. Desde ahí `install` y `update` no la instalan, aunque tu catálogo todavía la muestre vigente. De una que ya tienes instalada te enteras al correr `refresh` y `verify`. Si pasa, usa `update` para pasar a la versión vigente, o `remove` si no hay otra.
@@ -259,7 +268,7 @@ Si tu proyecto no tiene la carpeta `.claude/third-party-skills/`, tampoco tiene 
 BASE=~/ruta/a/claude-agentic-base
 
 git fetch "$BASE" main
-git diff c30b88d FETCH_HEAD -- .claude ':(exclude).claude/third-party-skills/tests' | git apply --3way
+git diff c30b88d FETCH_HEAD -- .claude ':(exclude).claude/third-party-skills/reviews' ':(exclude).claude/third-party-skills/tests' | git apply --3way
 ```
 
 `c30b88d` es la última versión sin catálogo. Si hay conflictos, `git apply` termina con código 1 y aplica el resto. Lo normal es que aparezcan en `.claude/settings.json`: conserva tus permisos y agrega los bloques `env` y `skillOverrides` y las reglas nuevas de `ask` y `deny`. Si ya tenías un bloque `env`, une los dos en uno. Cuando los resuelvas:
@@ -325,7 +334,7 @@ Tu copia usa v1 si la URL de `.mcp.json` contiene `/v1/`. [Atlassian anuncia](ht
    BASE=~/ruta/a/claude-agentic-base
 
    git fetch "$BASE" main
-   git diff e980fed FETCH_HEAD -- .claude .mcp.json ':(exclude).claude/third-party-skills/tests' | git apply --3way
+   git diff e980fed FETCH_HEAD -- .claude .mcp.json ':(exclude).claude/third-party-skills/reviews' ':(exclude).claude/third-party-skills/tests' | git apply --3way
    ```
 
    Si hay conflictos, termina con código 1 y aplica el resto: es lo esperado. Si dice `does not exist in index`, no aplicó nada, porque falta un archivo con su nombre original.

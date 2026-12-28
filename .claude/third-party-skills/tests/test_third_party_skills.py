@@ -2203,6 +2203,23 @@ class Offline(Adopted):
         self.keep(*(path.name for path in (self.base / "reviews").iterdir()))
         self.assertNotIn("Sin comprobar", self.unchanged(0, "validate", text="es un proyecto"))
 
+    def test_show_links_every_review(self):
+        """También los de una versión anterior, una retirada y una excluida, con la dirección que da el catálogo."""
+        alpha, beta, gamma, delta = self.catalog["skills"]
+        for repository, ref in (("https://github.com/acme/base", "main"), ("https://github.com/otra/copia", "v2/estable")):
+            self.catalog["source"] = {"repository": repository, "ref": ref}
+            self.save()
+            for name, entries in (("alpha", alpha["versions"]), ("beta", beta["versions"]),
+                                  ("gamma", [gamma["excluded"]]), ("delta", delta["versions"])):
+                with self.subTest(name, repository=repository):
+                    lines = self.unchanged(0, "show", name).splitlines()
+                    links = [line.strip() for line in lines if "/reviews/" in line]
+                    self.assertEqual(links, [
+                        f"Análisis: {repository}/blob/{ref}/.claude/third-party-skills/{entry['review']}" for entry in entries])
+        lines = self.unchanged(0, "show", "alpha").splitlines()
+        [older] = [index for index, line in enumerate(lines) if self.old in line and line.startswith("Otra versión")]
+        self.assertIn(alpha["versions"][1]["review"], lines[older + 1])
+
     def test_a_review_that_is_there_must_match(self):
         """El de una versión anterior y el de una excluida también cuentan."""
         for name, old, new in ((f"alpha-{self.new[:7]}.md", self.new, "0" * 40),
@@ -2499,6 +2516,18 @@ class Compared(Adopted):
         self.reachable = True
         self.expect(0, "update", "beta", "--discard-changes", "--yes")
         self.assertEqual(self.fingerprint("beta"), fingerprint)
+
+    def test_plans_link_the_reviews(self):
+        """Se pueden leer antes de confirmar. En el proyecto no hay ninguno, así que su ruta no serviría."""
+        link = f"{self.BASE}/blob/main/.claude/third-party-skills/reviews/alpha-"
+        self.unchanged(3, "install", "alpha", text=f"  Análisis: {link}{self.new[:7]}.md\n")
+        self.selection({"alpha": self.old})
+        change = f"  Análisis: {link}{self.old[:7]}.md → {link}{self.new[:7]}.md\n"
+        self.unchanged(3, "update", text=change)
+        versions = self.catalog["skills"][0]["versions"]
+        versions[:] = [{**versions[1], "status": "current"}]  # el proyecto todavía no conoce la nueva
+        self.save()
+        self.unchanged(3, "refresh", text=("alpha v2: versión nueva", change))
 
     def two_versions_of_beta(self, **changes):
         beta = self.catalog["skills"][1]

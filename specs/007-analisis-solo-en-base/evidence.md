@@ -71,3 +71,27 @@ Las pruebas en vivo usaron copias de la rama en carpetas temporales, con el scri
 Tiempo de `install` hasta mostrar el plan, tres corridas: 2,2, 2,9 y 2,5 segundos contra la base publicada, y 0,1 contra un clon.
 
 El mensaje de una versión retirada se corrigió después del recorrido, porque era confuso cuando la versión es una fecha. Se repitió ese caso y la suite completa.
+
+## Historia 1: partir un proyecto sin los análisis
+
+El recorrido usó un clon temporal cuya `main` lleva estos cambios, y los comandos se tomaron de su README. Sin red quiere decir con la red bloqueada por el sistema.
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-28 | T020, rutas de copia antes del cambio | Fallan | Once análisis de más en cada una de las tres rutas (FR-025) | Conforme |
+| 2026-12-28 | T021, enlace antes del código | Fallan | Fallan las dos pruebas | Conforme |
+| 2026-12-28 | T020 a T024, suite completa | Pasan | 179 de 179. No cambió ninguna prueba de la 006 | Conforme |
+| 2026-12-28 | T020, seis errores provocados: quitar cada exclusión, documentar una ruta nueva y cambiar un comando | Las pruebas los detectan | Los seis. Nombran el comando y los archivos que sobran. Un análisis nuevo tampoco se copia | Conforme |
+| 2026-12-28 | T021, seis errores provocados en el enlace, uno de ellos en el plan de `refresh` | Las pruebas los detectan | Los seis | Conforme |
+| 2026-12-28 | T025, bloque de instalación del README en un proyecto nuevo (SC-001) | 0 análisis y 0 pruebas | 0 y 0 | Conforme |
+| 2026-12-28 | T025, su `catalog.json` contra el de la base (FR-003) | Idéntico | Idéntico | Conforme |
+| 2026-12-28 | T025, peso de la copia contra `c30b88d` (SC-001) | A lo más 200 KB, y al menos 60 menos que los 198,5 | Agrega 130,8 KB, 67,7 menos | Conforme |
+| 2026-12-28 | T025, sin red: `list`, `show` de las once, `verify` y `validate` (SC-004) | Código 0 | Código 0 en las 14. `validate` dice que no comprobó 11 análisis y dónde están | Conforme |
+| 2026-12-28 | T025, `show archify` sin red (FR-004) | El hallazgo aceptado, su motivo y el enlace | Los tres | Conforme |
+| 2026-12-28 | T025, abrir los once enlaces en la base publicada (SC-005) | Responden, y su commit coincide con la ficha | Los once, y también coincide la huella | Conforme |
+| 2026-12-28 | T025, cuánto agrega al catálogo otra versión igual a cada una (SC-002) | Menos de 5 KB | De 0,7 a 4,5 KB. La mayor es la de `archify` | Conforme |
+| 2026-12-28 | T025, fusiones del README desde `c30b88d` y `e980fed`, en un proyecto con un cambio propio (FR-002) | 0 análisis y 0 pruebas. `validate` conforme | 0 y 0 en ambas, sin conflictos, y el cambio propio sigue. `validate` conforme | Conforme |
+
+El enlace también aparece en los planes de `install`, `update` y `refresh`, que antes mostraban una ruta que un proyecto ya no tiene.
+
+Hasta completar la historia 4, `refresh` todavía guarda los análisis en un proyecto.

@@ -1,2 +1,4 @@
-# `git archive` arma la copia para un proyecto nuevo. Estas pruebas solo sirven para mantener la base.
+# `git archive` arma la copia para un proyecto nuevo. Los análisis se leen en la base, y las pruebas
+# solo sirven para mantenerla. Las fusiones del README los excluyen aparte, porque no leen este archivo.
+.claude/third-party-skills/reviews export-ignore
 .claude/third-party-skills/tests export-ignore

@@ -1028,7 +1028,13 @@ def requirement(entry):
     return f"{entry['name']}: " + ("encontrado, sin revisar su versión" if found else "no se encontró en esta máquina")
 
 
-def about_version(version):
+def base_link(catalog, file, kind="blob"):
+    """Dirección en la base de un archivo del catálogo, para leerlo en un navegador."""
+    source = catalog["source"]
+    return f"{source['repository']}/{kind}/{source['ref']}/.claude/third-party-skills/{file}"
+
+
+def about_version(catalog, version):
     """Lo que la persona debe saber de una versión antes de instalarla: {título: valor o lista}."""
     license = version["license"]
     return {
@@ -1044,7 +1050,7 @@ def about_version(version):
         "Exige en settings.json": [f"{key}={value}" for key, value in version["settings"].items()],
         "Riesgos graves que la base aceptó":
             [f"{risk['finding']}: {risk['reason']}" for risk in version["accepted_risks"]],
-        "Análisis": f".claude/third-party-skills/{version['review']}",
+        "Análisis": base_link(catalog, version["review"]),
     }
 
 
@@ -1058,8 +1064,8 @@ def about_skill(skill):
     }
 
 
-def card(skill, version):
-    for title, value in {**about_skill(skill), **about_version(version)}.items():
+def card(catalog, skill, version):
+    for title, value in {**about_skill(skill), **about_version(catalog, version)}.items():
         if isinstance(value, str):
             yield f"{title}: {value}"
         elif value:
@@ -1102,7 +1108,8 @@ def list_skills(options):
 
 
 def show(options):
-    skill = by_name(load_catalog()).get(options.skill)
+    catalog = load_catalog()
+    skill = by_name(catalog).get(options.skill)
     if not skill:
         raise Stop(f"{options.skill} no está en el catálogo. Los nombres se ven con list.", 1)
     print(f"{skill['name']}: {skill['purpose']}")
@@ -1110,19 +1117,20 @@ def show(options):
         excluded = skill["excluded"]
         print(f"Repositorio: {skill['repository']}")
         print(f"Estado: excluida el {show_date(excluded['date'])}. {excluded['reason']}")
-        print(f"Análisis: .claude/third-party-skills/{excluded['review']}")
+        print(f"Análisis: {base_link(catalog, excluded['review'])}")
         return 0
     for index, version in enumerate(skill["versions"]):
         state = status(version)
         if index:
-            print(f"Otra versión: {version['label']}, {version['commit']}, {state}")
+            print(f"Otra versión: {version['label']}, {version['commit']}, {state}\n"
+                  f"  Análisis: {base_link(catalog, version['review'])}")
             continue
         print(f"Versión: {version['label']}, {state}")
         print(f"Commit: {version['commit']}")
         print(f"Carpeta: {version['path'] or 'raíz del repositorio'}")
         print(f"Huella: {version['fingerprint']}")
         print(f"Aprobada: {show_date(version['approved'])}")
-        print("\n".join(card(skill, version)))
+        print("\n".join(card(catalog, skill, version)))
     return 0
 
 
@@ -1262,7 +1270,7 @@ def install(options):
             print(f"\n{name} {version['label']}: {sentence(skill['purpose'])}{newer_notice(skill, version)}")
             if found:
                 print(f"  Reemplaza a {found['label']}, que está intacta.")
-            print("\n".join(f"  {line}" for line in card(skill, version)))
+            print("\n".join(f"  {line}" for line in card(catalog, skill, version)))
             missing = [related for related in skill["related"] if related not in chosen]
             if missing:
                 print(f"  Falta en tu selección: {', '.join(missing)}. Para sumarla: install {' '.join(missing)}")
@@ -1467,7 +1475,7 @@ def update(options):
                     print("  No está instalada en esta máquina: solo cambia la selección.")
                 elif not replace:
                     print("  Su contenido no cambia: solo se actualiza la selección.")
-                for line in differences(about_version(before), about_version(target)):
+                for line in differences(about_version(catalog, before), about_version(catalog, target)):
                     print(f"  {line}")
         if not confirmed(options):
             return worst([*codes, 3])
@@ -1565,8 +1573,9 @@ def catalog_differences(old, new, selection):
         return " Está en tu selección." if name in selection and commit in (None, selection[name]) else ""
 
     def version_facts(version):
-        return {**about_version(version), "Nombre de la versión": version["label"], "Carpeta": version["path"] or "raíz",
-                "Huella": version["fingerprint"], "Aprobada": show_date(version["approved"])}
+        return {**about_version(new, version), "Nombre de la versión": version["label"],
+                "Carpeta": version["path"] or "raíz", "Huella": version["fingerprint"],
+                "Aprobada": show_date(version["approved"])}
 
     if old["source"] != new["source"]:
         yield "Dirección de la base: " + " → ".join("{repository}, {ref}".format(**each["source"]) for each in (old, new))
@@ -1591,7 +1600,8 @@ def catalog_differences(old, new, selection):
                 lines.append(f"{label}: versión nueva, {sentence(status(version))}")
                 reference = current_version(before[name])
                 if version is current and reference:
-                    lines += [f"  {line}" for line in differences(about_version(reference), about_version(version))]
+                    lines += [f"  {line}" for line in differences(about_version(new, reference),
+                                                                  about_version(new, version))]
                 continue
             if status(version) != status(known):
                 lines.append(f"{label}: {status(known)} → {sentence(status(version))}{chosen(name, version['commit'])}")
@@ -1794,12 +1804,6 @@ def measure(options):
     if loaded:
         print(f"Aviso: Claude Code puede cargar estos archivos como instrucciones: {', '.join(loaded)}")
     return 0
-
-
-def base_link(catalog, file, kind="blob"):
-    """Dirección en la base de un archivo del catálogo, para leerlo en un navegador."""
-    source = catalog["source"]
-    return f"{source['repository']}/{kind}/{source['ref']}/.claude/third-party-skills/{file}"
 
 
 def validate(options):

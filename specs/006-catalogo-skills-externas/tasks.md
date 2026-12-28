@@ -135,7 +135,7 @@ Cada alta presenta lo de `contracts/security-review.md` §5, y el dueño aprueba
 - [X] T047 [US5] Actualizar en `README.md` lo existente: tablas de "Qué incluye" (configuración, reglas 00-10, scripts y la carpeta nueva) y copia de la base con `git archive`, que solo lleva lo ya commiteado, más el borrado de la selección (FR-031, D16)
 - [X] T048 [US5] Agregar en `README.md` la sección de skills de terceros con todo lo que pide FR-030 y los avisos que la spec le asigna en "Edge Cases": nube o sin red, retiros que se conocen al traer el catálogo, límites que no alcanzan a plugins ni a una terminal propia, y Linux sin probar. Incluye qué copiar en un proyecto que adoptó la base antes de esta feature, porque aún no tiene `refresh`. Remite a la regla 10 y al catálogo sin copiar sus tablas
 - [X] T049 [US5] Probar la copia desde un clon temporal de la base con skills instaladas y selección local: el proyecto nuevo no las trae (`quickstart.md` §6). Registrar en `specs/006-catalogo-skills-externas/evidence.md`
-- [ ] T050 [US5] **(dueño)** Seguir el README en un proyecto vacío hasta usar `webapp-testing`, con el tiempo medido (SC-011). Todo paso que haya que adivinar se corrige en `README.md`
+- [X] T050 [US5] **(dueño)** Seguir el README en un proyecto vacío hasta usar `webapp-testing`, con el tiempo medido (SC-011). Todo paso que haya que adivinar se corrige en `README.md`
 - [X] T051 [US5] Registrar la fase en `specs/006-catalogo-skills-externas/evidence.md` y commitear con `docs: explicar el catálogo de skills de terceros`
 
 **Checkpoint**: las cinco historias completas. Detenerse y reportar.

@@ -157,7 +157,7 @@ Ninguno de los dos se dispara con el fixture tal como está, porque un fixture q
 
 **Aviso de fila perdida.** Agrega a la sección 1 una fila cuya primera celda no sea utilizable como nombre de directorio —por ejemplo, envuelta en tildes invertidas—. El script cuenta la fila en el total y no extrae su nombre, y declara la diferencia con `AVISO: descuadre de parseo del catálogo — filas de datos: N; nombres operables: M; exclusiones por nombre: E; fuera del recorrido: F`. Es un hallazgo del diseño de origen (procedencia: `specs/002-portar-agentes/`): si el total y los nombres salieran del mismo parseo, la fila perdida sería indetectable.
 
-**Aviso de exclusión del workspace.** Agrega a la sección 1 una fila cuya primera celda sea el nombre del repositorio workspace desde el que la skill opera (en esta plantilla, `Pendiente de configurar`). El script la excluye por nombre y lo dice, sin operarla. La exclusión por nombre existe además de la ausencia del catálogo real, porque una garantía que dependiera solo de que la fuente nunca lo liste sería más frágil de lo necesario.
+**Aviso de exclusión del workspace.** Agrega a la sección 1 una fila cuya primera celda sea el nombre del repositorio workspace desde el que la skill opera. El script la excluye por nombre y lo dice, sin operarla. La exclusión por nombre existe además de la ausencia del catálogo real, porque una garantía que dependiera solo de que la fuente nunca lo liste sería más frágil de lo necesario.
 
 **Deja las dos filas fuera de la sección 1 cuando termines de probar.** Un fixture con ruido permanente deja de servir para distinguir una corrida sana de una con hallazgos.
 

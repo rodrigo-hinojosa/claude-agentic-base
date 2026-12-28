@@ -318,7 +318,7 @@ Un primer ensayo quedó cortado por un reinicio, sin entregar su lista. Se repit
 **Qué se corrigió en `README.md` después de T050:**
 
 - **Los bloques para pegar llevaban comentarios.** El zsh de macOS no los reconoce al pegar, salvo que se active `interactivecomments`, como lo tenía el dueño. Sin esa opción, `list`, `show` e `install` terminaban con `unrecognized arguments`. Peor: un comentario con `docker compose up` entre comillas invertidas lo habría ejecutado. Se comprobó con un comando inocuo. Ahora la explicación va fuera de los bloques.
-- **La nota sobre los perfiles de Claude Code estaba después de instalar.** El script buscó duplicados en la carpeta por defecto, no en la del perfil en uso. Esta vez no cambió el resultado. Ahora va antes.
+- **La nota sobre los perfiles de Claude Code estaba después de instalar.** Quien separa sus perfiles habría buscado duplicados en la carpeta por defecto, sin saberlo. En T050 no pasó, porque en ese equipo las dos son la misma. Ahora va antes. Corregido el 28-12-2026: la primera versión de esta nota decía que sí había pasado.
 - **No decía que la copia se hace una sola vez.** Repetirla borra lo ya adaptado y duplica el `.gitignore`. Lo segundo ya había pasado al partir otro proyecto con esta base.
 
 ## Cierre

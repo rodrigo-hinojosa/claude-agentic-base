@@ -2,17 +2,17 @@
 
 Este archivo muestra qué devuelve el modo sincronizar de la skill `development-repositories` en sus **tres resultados posibles**. Es material de referencia para quien implemente o revise el modo, no el registro de una corrida.
 
-La forma de cada bloque la fija el contrato del modo sincronizar definido en el workspace de origen de esta skill; su portación a esta base quedó trazada en [`specs/002-portar-agentes/`](../../../../specs/002-portar-agentes/). Este ejemplo la instancia con datos sintéticos: la identidad de la página fuente va como placeholder (`<id-pagina>`) porque en esta plantilla está `Pendiente de configurar`.
+La forma de cada bloque la fija el contrato del modo sincronizar definido en el workspace de origen de esta skill; su portación a esta base quedó trazada en [`specs/002-portar-agentes/`](../../../../specs/002-portar-agentes/). Este ejemplo la instancia con datos sintéticos: la identidad de la página fuente va como placeholder (`<id-pagina>`), porque la define cada proyecto.
 
 ## Todo el contenido de este ejemplo es sintético
 
-**Ninguna de las dos diferencias que aparecen más abajo proviene de una fuente real.** En esta plantilla el catálogo `repositories.md` es una plantilla vacía, pendiente de poblarse al adoptar el proyecto, y no hay página fuente configurada: no existe un estado real contra el cual contrastar. En el workspace de origen este ejemplo distinguía entre el contenido real verificado del catálogo y las divergencias sembradas; aquí esa distinción se conserva como obligación —declarar qué es real y qué es sembrado—, aunque en esta base todo el contenido de los bloques sea construido.
+**Ninguna de las dos diferencias que aparecen más abajo proviene de una fuente real.** La base trae el catálogo `repositories.md` vacío y sin página fuente: al construir este ejemplo no había un estado real contra el cual contrastar. En el workspace de origen este ejemplo distinguía entre el contenido real verificado del catálogo y las divergencias sembradas; aquí esa distinción se conserva como obligación —declarar qué es real y qué es sembrado—, aunque todo el contenido de los bloques sea construido.
 
 Las divergencias se construyeron para mostrar la tabla poblada, que con un catálogo al día quedaría vacía. La versión `9` del encabezado del segundo bloque es parte de esa siembra.
 
 | Elemento | Clase |
 | --- | --- |
-| El contenido del catálogo contra el que se contrasta | Sintético: en esta plantilla `repositories.md` está vacío, `Pendiente de configurar` |
+| El contenido del catálogo contra el que se contrasta | Sintético: la base trae `repositories.md` vacío |
 | Las dos divergencias y la versión `9` de la fuente | **Sembradas** para el ejemplo |
 | Las fechas, horas, nombres de repositorio y conteos de filas de los tres bloques | Construidos |
 | El formato de los bloques | Ilustrativo: ninguna de estas corridas se ejecutó en esta base |

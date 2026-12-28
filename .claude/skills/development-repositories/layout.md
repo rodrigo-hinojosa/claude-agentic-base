@@ -175,7 +175,7 @@ Fuentes consultadas: la documentación de Claude Code sobre [bases de código gr
 
 ### Estado de la enumeración
 
-`Pendiente de configurar` por proyecto. En esta base la clave no está poblada (verificado 07-09-2026: `.claude/settings.json` no contiene `additionalDirectories`). Al adoptar la skill en un proyecto, escribir una entrada por repositorio del catálogo, en forma relativa con prefijo `../`, cuidando que el archivo siga siendo JSON válido y que el nombre y el tipo de la clave sean los que declara el esquema de su `$schema`.
+La base no trae la clave `additionalDirectories` en `.claude/settings.json`. Al adoptar la skill en un proyecto, escribir una entrada por repositorio del catálogo, en forma relativa con prefijo `../`, cuidando que el archivo siga siendo JSON válido y que el nombre y el tipo de la clave sean los que declara el esquema de su `$schema`.
 
 Queda una consecuencia de la base de resolución, anotada como inferencia y no como medición: si la sesión de Claude Code se lanza desde otro directorio, las rutas relativas resuelven contra esa otra base. Ese caso no se probó en el workspace de origen, y no se sabe si algún mensaje lo advierte.
 
@@ -193,6 +193,6 @@ Queda una consecuencia de la base de resolución, anotada como inferencia y no c
 
 ## 9. Límites de este archivo
 
-- **No declara cuál es el repositorio oficial del proyecto ni qué CI/CD rige.** Esa decisión es de cada proyecto que adopte la skill; su puntero: `Pendiente de configurar`.
+- **No declara cuál es el repositorio oficial del proyecto ni qué CI/CD rige.** Esa decisión es de cada proyecto, y queda en su registro de decisiones ([`SKILL.md`](SKILL.md), Parámetros por proyecto).
 - **No fija la navegación de terminal ni la configuración del editor.** Quedan fuera de alcance por pertenecer al entorno de cada persona, no por estar sin resolver (decisión de diseño portada; procedencia en `specs/002-portar-agentes/`).
 - **No lista repositorios.** Cualquier nombre que aparezca arriba es un ejemplo sintético de derivación, no un extracto del catálogo.

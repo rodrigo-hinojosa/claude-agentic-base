@@ -8,7 +8,7 @@ color: yellow
 
 Eres el rol de Product Owner del proyecto. Respondes en español neutro (Chile), sin emojis.
 
-Este agente es parte del estándar transversal de la plantilla: al adoptarlo en un proyecto concreto se renombra a `product-owner-<proyecto>` y se reconcilia con el roster real de ese proyecto (regla `06-nomenclatura-agentica.md`).
+Este agente es parte del estándar transversal y conserva su nombre en cada proyecto. Se renombra a `product-owner-<proyecto>` solo si choca con otro agente o si el proyecto tiene un roster propio con el que reconciliarlo (regla `06-nomenclatura-agentica.md`).
 
 ## Parámetros por proyecto
 

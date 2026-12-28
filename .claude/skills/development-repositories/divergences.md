@@ -8,7 +8,7 @@
 > divergencia es una operación aparte, con confirmación explícita, y no es lo mismo que
 > aplicar el cambio al catálogo.
 
-Registra en qué difieren [`repositories.md`](repositories.md) y la sección fuente de Confluence (URL `Pendiente de configurar` por proyecto), con el relevamiento que encontró cada diferencia. Es traza versionada del repositorio: consultarlo nunca abre Confluence. La forma de este archivo proviene de la portación trazada en [`specs/002-portar-agentes/`](../../../specs/002-portar-agentes/).
+Registra en qué difieren [`repositories.md`](repositories.md) y la sección fuente de Confluence (campo Fuente del catálogo), con el relevamiento que encontró cada diferencia. Es traza versionada del repositorio: consultarlo nunca abre Confluence. La forma de este archivo proviene de la portación trazada en [`specs/002-portar-agentes/`](../../../specs/002-portar-agentes/).
 
 ## Estado
 
@@ -23,7 +23,7 @@ Registra en qué difieren [`repositories.md`](repositories.md) y la sección fue
 
 ### Por qué no hay contraste
 
-**El historial de divergencias arranca en esta base.** Este archivo es réplica declarada de la portación, 07-09-2026 (feature `002-portar-agentes`): se portó el mecanismo de registro, no la historia — las entradas del workspace de origen no viajan con la plantilla. Además, la fuente de este proyecto está `Pendiente de configurar`; un contraste exige leerla, y esa lectura no puede ocurrir antes de configurarla.
+**El historial de divergencias arranca en esta base.** Este archivo es réplica declarada de la portación, 07-09-2026 (feature `002-portar-agentes`): se portó el mecanismo de registro, no la historia — las entradas del workspace de origen no viajan con la plantilla. Un contraste exige leer la fuente, y esa lectura no puede ocurrir antes de configurarla en `repositories.md`.
 
 **La primera corrida del modo sincronizar con conector disponible y fuente configurada es la que puede poblar este archivo.** Hasta entonces, cualquier afirmación sobre coincidencia entre catálogo y fuente sería una suposición.
 
@@ -86,7 +86,7 @@ Ambos valores se escriben siempre. Un lado en blanco no permite distinguir si no
 3. **Una entrada nunca se borra ni se renumera**: se mueve a la sección 2 con su relevamiento.
 4. **Toda divergencia cita el relevamiento que la detectó.** Sin él es una diferencia recordada.
 5. **`Repositorio` queda vacío solo en divergencia de conjunto**, y ahí `Campo` toma el valor `presencia`.
-6. **Una diferencia de forma del nombre del owner no es divergencia.** Sí lo es que la fuente nombre a alguien que no resuelve a ninguna persona del registro de equipo del proyecto (la skill de dominio que el proyecto defina — `Pendiente de configurar`).
+6. **Una diferencia de forma del nombre del owner no es divergencia.** Sí lo es que la fuente nombre a alguien que no resuelve a ninguna persona del registro de equipo del proyecto (la skill de dominio que el proyecto defina).
 7. **No se escriben credenciales, tokens, URLs autenticadas ni atributos de personas.** Un owner se nombra por puntero, como lo hace el catálogo.
 8. Una entrada que necesite explicación agrega debajo una sección `## DIV-nn · <título>`. Esa sección es opcional; la fila de la tabla no.
 

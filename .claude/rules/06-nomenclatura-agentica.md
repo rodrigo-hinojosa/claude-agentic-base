@@ -4,12 +4,12 @@
 
 El nombre de un artefacto agéntico —subagente en `.claude/agents/` o skill en `.claude/skills/`— debe permitir distinguir, sin abrir el archivo, de dónde proviene: si es parte del **estándar transversal** de esta plantilla, si es **propio de un proyecto** concreto, si viene de la configuración personal del usuario o si lo provee un plugin instalado.
 
-- **Skills del estándar transversal** (las que esta plantilla trae y aplican a cualquier proyecto): nombre sin sufijo de proyecto. Ej.: `confluence-docs`, `jira-management`, `visual-docs`.
+- **Skills y agentes del estándar transversal** (los que esta plantilla trae y aplican a cualquier proyecto): nombre sin sufijo de proyecto. Ej.: `confluence-docs`, `jira-management`, `product-owner`.
 - **Artefactos propios de un proyecto** (creados para ese dominio y sin sentido fuera de él): llevan el identificador del proyecto como sufijo.
 
 ## Patrón para artefactos de proyecto
 
-`<proyecto>` es el identificador corto del proyecto, en minúsculas (defínelo al iniciar el proyecto; `Pendiente de configurar` en esta plantilla).
+`<proyecto>` es el identificador corto del proyecto, en minúsculas. Se define al iniciar el proyecto y se registra en `.claude/CLAUDE.md`, en Convenciones.
 
 | Tipo | Patrón | Ejemplo (proyecto `acme`) |
 | --- | --- | --- |

@@ -81,4 +81,4 @@ La trampa `TR-07` se descubrió **por aritmética**: una categoría sumaba más 
 ## Referencias
 
 - Modo consultar de la skill: [`../SKILL.md`](../SKILL.md) §6.
-- Catálogo de estados del proyecto: parámetro por proyecto, `Pendiente de configurar` (ver `../SKILL.md`, Parámetros por proyecto).
+- Catálogo de estados del proyecto: [`../SKILL.md`](../SKILL.md), Parámetros por proyecto.

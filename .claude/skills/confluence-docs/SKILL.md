@@ -16,7 +16,7 @@ Lee primero [`rules.md`](rules.md) (catálogo operativo, fuente única del está
 | Parámetro | Valor | Cómo resolverlo |
 |-----------|-------|-----------------|
 | Sitio y `cloudId` de Atlassian | Se resuelve en runtime, no se persiste | `getAccessibleAtlassianResources` al inicio de la operación en vivo |
-| Espacio de Confluence del proyecto | Pendiente de configurar | `listConfluenceSpaces` y confirmación del usuario; registrar la elección en la configuración del proyecto derivado, no en esta plantilla |
+| Espacio de Confluence del proyecto | Pendiente de configurar | `listConfluenceSpaces` y confirmación del usuario. Se escribe en esta tabla, en el repositorio de cada proyecto |
 
 Contexto de acceso: Confluence en vivo se alcanza por el servidor MCP `atlassian` (OAuth por sesión). Si una operación en vivo falla por conector sin autorizar, permisos o error de herramienta, **detente y declara la falta de acceso** (la autorización se hace con `/mcp` en Claude Code). Ofrece operar sobre archivo o texto pegado como alternativa que el usuario elige; nunca infieras el contenido que no pudiste leer ni degrades en silencio.
 

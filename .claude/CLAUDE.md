@@ -38,6 +38,7 @@ Sugerencia: ejecuta /init para que Claude proponga un primer borrador a partir d
 
 - Estilo de código: [ej. indentación 2 espacios, formateador, linter].
 - Nomenclatura: [convenciones de nombres de archivos, funciones, ramas].
+- Identificador corto del proyecto: [en minúsculas, ej. `acme`; lo usa la regla 06].
 - Commits: [convención, ej. Conventional Commits en español].
 - Ramas y PR: [flujo de trabajo, ej. trunk-based, GitFlow].
 - Pruebas: [qué se espera antes de mergear].
@@ -46,7 +47,7 @@ Sugerencia: ejecuta /init para que Claude proponga un primer borrador a partir d
 
 - [Decisiones de diseño relevantes que Claude no descubriría leyendo el código.]
 - [Patrones a seguir o evitar.]
-- [Registros de decisión en `docs/adr/` si aplica.]
+- Registro de decisiones: [dónde vive, ej. `docs/adr/` o una página del espacio de documentación].
 
 ## Reglas específicas
 

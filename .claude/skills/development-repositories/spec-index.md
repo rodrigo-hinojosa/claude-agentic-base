@@ -16,7 +16,7 @@
 Recomputable:
 
 ```bash
-# Entradas registradas — <CLAVE> es la clave Jira del proyecto (Pendiente de configurar)
+# Entradas registradas — <CLAVE> es la clave Jira del proyecto (parámetro de jira-management)
 sed -n '/^## 1\./,/^## 2\./p' .claude/skills/development-repositories/spec-index.md | grep -cE '^\| \[?<CLAVE>-'
 ```
 
@@ -107,5 +107,5 @@ El detalle completo de opciones, vocabulario de resultados y códigos de salida 
 | --- | --- |
 | Contenido y formato de una spec de desarrollo | El repositorio del componente; el formato lo fija `templates/development-spec.md` |
 | Enlace, stack, propósito, owner y estado de un repositorio | [`repositories.md`](repositories.md) |
-| Estado del issue en el tablero de gestión | El tablero del proyecto (`Pendiente de configurar`), vía `jira-management` |
+| Estado del issue en el tablero de gestión | El tablero del proyecto, vía `jira-management` |
 | Diferencias entre el catálogo y la fuente externa de documentación | [`divergences.md`](divergences.md) |

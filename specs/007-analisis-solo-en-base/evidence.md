@@ -186,6 +186,8 @@ Se corrió el 29-12-2026 sobre el script ya corregido, contra la base publicada 
 
 El README suma "Antes de publicar un cambio en la base", con el comando de las pruebas: no estaba escrito en ninguna parte y no hay integración continua que las corra.
 
+Al ensayar T035 en una carpeta copiada, el bloque del README terminó con `does not match index` y no aplicó nada: al copiarla, el índice de Git queda desactualizado. Correr antes `git status` lo resuelve, y además muestra si hay cambios pendientes. Se agregó a los tres bloques del README que traen cambios de la base, y se repitieron las secciones 2 y 5.
+
 ## Resultado por criterio (T034)
 
 | Criterio | Resultado | Dónde |

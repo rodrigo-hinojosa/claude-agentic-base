@@ -267,11 +267,12 @@ Si tu proyecto no tiene la carpeta `.claude/third-party-skills/`, tampoco tiene 
 ```bash
 BASE=~/ruta/a/claude-agentic-base
 
+git status --short
 git fetch "$BASE" main
 git diff c30b88d FETCH_HEAD -- .claude ':(exclude).claude/third-party-skills/reviews' ':(exclude).claude/third-party-skills/tests' | git apply --3way
 ```
 
-`c30b88d` es la última versión sin catálogo. Si hay conflictos, `git apply` termina con código 1 y aplica el resto. Lo normal es que aparezcan en `.claude/settings.json`: conserva tus permisos y agrega los bloques `env` y `skillOverrides` y las reglas nuevas de `ask` y `deny`. Si ya tenías un bloque `env`, une los dos en uno. Cuando los resuelvas:
+`git status` no debe mostrar nada. `c30b88d` es la última versión sin catálogo. Si hay conflictos, `git apply` termina con código 1 y aplica el resto. Lo normal es que aparezcan en `.claude/settings.json`: conserva tus permisos y agrega los bloques `env` y `skillOverrides` y las reglas nuevas de `ask` y `deny`. Si ya tenías un bloque `env`, une los dos en uno. Cuando los resuelvas:
 
 ```bash
 git diff FETCH_HEAD -- .claude/settings.json
@@ -287,11 +288,12 @@ Si tu proyecto tiene la carpeta `.claude/third-party-skills/reviews/`, copió la
 ```bash
 BASE=~/ruta/a/claude-agentic-base
 
+git status --short
 git fetch "$BASE" main
 git diff ddf08c5 FETCH_HEAD -- .claude/scripts/third-party-skills.py | git apply --3way
 ```
 
-`ddf08c5` es la primera versión con catálogo. Solo cambia el script, y conserva lo que hayas modificado en él. Si tu cambio choca con el nuevo, termina con código 1: resuelve las marcas de conflicto antes de seguir. Después trae el catálogo:
+`git status` no debe mostrar nada. `ddf08c5` es la primera versión con catálogo. Solo cambia el script, y conserva lo que hayas modificado en él. Si tu cambio choca con el nuevo, termina con código 1: resuelve las marcas de conflicto antes de seguir. Después trae el catálogo:
 
 ```bash
 python3 .claude/scripts/third-party-skills.py refresh
@@ -363,6 +365,7 @@ Tu copia usa v1 si la URL de `.mcp.json` contiene `/v1/`. [Atlassian anuncia](ht
    ```bash
    BASE=~/ruta/a/claude-agentic-base
 
+   git status --short
    git fetch "$BASE" main
    git diff e980fed FETCH_HEAD -- .claude .mcp.json ':(exclude).claude/third-party-skills/reviews' ':(exclude).claude/third-party-skills/tests' | git apply --3way
    ```

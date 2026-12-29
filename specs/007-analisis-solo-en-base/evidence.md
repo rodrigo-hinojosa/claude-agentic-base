@@ -48,6 +48,7 @@ El peso es la suma de los archivos que entrega `git archive <commit> .claude .sp
 | --- | --- | --- |
 | `Case.setUp`, preparación común | Crea la carpeta `tests` | Así se reconoce la base (D1) |
 | `test_warns_about_what_would_be_lost` | Al final exige que la carpeta de análisis quede igual | Antes exigía que `refresh` borrara dos, y FR-019 lo prohíbe en la base |
+| `Refresh`, su preparación | Pasa a la clase `Published`, sin cambios | La usan también las pruebas de la historia 4 |
 
 ## Historia 2: instalar con la misma protección
 
@@ -94,4 +95,27 @@ El recorrido usó un clon temporal cuya `main` lleva estos cambios, y los comand
 
 El enlace también aparece en los planes de `install`, `update` y `refresh`, que antes mostraban una ruta que un proyecto ya no tiene.
 
-Hasta completar la historia 4, `refresh` todavía guarda los análisis en un proyecto.
+## Historia 4: actualizar un proyecto que ya tiene los análisis
+
+El bloque del README se corrió contra un clon temporal cuya `main` lleva estos cambios. `refresh` consultó la base publicada, en `a7313c4`. Las filas "en las tres" son `ddf08c5`, `de3950b` y `a7313c4`, con un cambio propio, un análisis editado y un archivo ajeno en `reviews/`.
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-28 | T026, 9 pruebas antes del código | Fallan | Fallan 7. Las otras dos cuidan algo que ya se cumplía: rechazar un origen sin análisis y no tocar archivos ajenos | Conforme |
+| 2026-12-28 | T027 y T028, suite completa | Pasan | 188 de 188. No cambió ninguna prueba de la 006 | Conforme |
+| 2026-12-28 | T027, diez errores provocados en `refresh` | Las pruebas los detectan | Los diez | Conforme |
+| 2026-12-28 | T028, la prueba de las rutas de copia con el bloque nuevo | Lo reconoce, y no lleva análisis | Lo reconoce, y solo lleva el script | Conforme |
+| 2026-12-28 | T029, bloque del README, en las tres | Código 0. Solo cambia el script | Igual en las tres | Conforme |
+| 2026-12-28 | T029, `refresh` sin confirmar, y respondiendo que no, en las tres (SC-007) | Lista los once, señala el editado, código 3 y 0 cambios | Igual en las tres | Conforme |
+| 2026-12-28 | T029, `refresh` confirmado en la terminal, en las tres (SC-007) | 0 análisis. Sigue el archivo ajeno y nada más cambia | 11 borrados y ningún otro cambio | Conforme |
+| 2026-12-28 | T029, repetir `refresh`, en las tres (FR-020) | Ya está al día | Código 0, al día. `validate` conforme | Conforme |
+| 2026-12-28 | T029, repetir el bloque, en las tres | No cambia nada | Código 0 y 0 cambios | Conforme |
+| 2026-12-28 | T029, script adaptado (FR-022) | Conserva la adaptación | Un cambio aparte se conserva, con código 0. Uno que choca deja una marca de conflicto, con código 1 | Conforme |
+| 2026-12-28 | T029, sin traer el script: `validate`, `list`, `verify` y `refresh`, en las tres (SC-008) | Igual que hoy | Código 0 en todos, contra la base publicada y contra el clon. 0 cambios | Conforme |
+| 2026-12-28 | T029, instalar `webapp-testing` con el script anterior y con el nuevo | Se instala | Código 0 en ambos. El nuevo la instala sin tener su análisis | Conforme |
+| 2026-12-28 | T029, bloque y `refresh` con esa skill ya instalada | Queda igual | Sus archivos y la selección no cambian. `verify` conforme | Conforme |
+
+Dos ajustes que no estaban en el diseño:
+
+- Un análisis local que no calza ya no impide comparar los catálogos. Antes `refresh` decía que el catálogo no se podía comparar, aunque estuviera sano.
+- El README pide hacer el commit con `git add -A`. El bloque deja el script preparado, pero los borrados no, y un commit a secas los dejaría fuera.

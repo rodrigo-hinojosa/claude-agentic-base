@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 CATALOG = ".claude/third-party-skills/catalog.json"
+SCRIPT = ".claude/scripts/third-party-skills.py"
 ONLY_IN_THE_BASE = (".claude/third-party-skills/reviews/", ".claude/third-party-skills/tests/")
 COPY = re.compile(r'git -C "\$BASE" archive HEAD (?P<paths>.+) \| tar -xf -')
 MERGE = re.compile(r"git diff [0-9a-f]{7} FETCH_HEAD -- (?P<paths>.+) \| git apply --3way")
@@ -63,13 +64,13 @@ class Copied(unittest.TestCase):
 
     def test_the_readme_has_every_route(self):
         kinds = [kind for kind, _ in documented().values()]
-        self.assertEqual((kinds.count(COPY), kinds.count(MERGE)), (1, 2))
+        self.assertEqual((kinds.count(COPY), kinds.count(MERGE)), (1, 3))
 
     def test_no_route_takes_what_stays_in_the_base(self):
         for command, (kind, paths) in documented().items():
             with self.subTest(command):
                 names = list(self.archive(paths) if kind is COPY else self.merge(paths))
-                self.assertIn(CATALOG, names)
+                self.assertIn(SCRIPT, names)
                 extra = [name for name in names if name.startswith(ONLY_IN_THE_BASE)]
                 if extra:
                     self.fail("\n".join((f"{command}\nlleva al proyecto lo que debe quedar en la base:", *extra)))

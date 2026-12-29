@@ -221,7 +221,7 @@ Cuatro skills se usan solo cuando escribes su comando: `/anatomy`, `/archify`, `
 
 Todos van después de `python3 .claude/scripts/third-party-skills.py`. `install`, `update`, `remove` y `refresh` muestran el plan y preguntan. Sin una terminal que responda, no cambian nada y piden `--yes`. Si cambiaste a mano una skill instalada, `update` y `remove` no la tocan, salvo que agregues `--discard-changes`.
 
-Para actualizar: `refresh`, que muestra en su plan qué cambia, luego `update` y `verify`. Al final haz commit. `refresh` cambia `catalog.json` y `reviews/`; los demás, los mismos dos archivos que al instalar.
+Para actualizar: `refresh`, que muestra en su plan qué cambia, luego `update` y `verify`. Al final haz commit. `refresh` cambia `catalog.json`, y borra los análisis si tu proyecto todavía los tiene copiados; los demás cambian los mismos dos archivos que al instalar.
 
 | Código | Significado |
 | --- | --- |
@@ -279,6 +279,25 @@ python3 .claude/scripts/third-party-skills.py validate
 ```
 
 El primero debe mostrar solo tus propios cambios, y el segundo, terminar con `Conforme`. `validate` no revisa `ask` ni `deny`, y de esas reglas dependen las confirmaciones. Por eso importa leer ese `git diff`. Después haz commit, integra la rama y sigue en "Elegir e instalar".
+
+### Quitar los análisis de un proyecto que ya los tiene
+
+Si tu proyecto tiene la carpeta `.claude/third-party-skills/reviews/`, copió la base cuando todavía incluía los análisis. Sigue funcionando así, pero su `refresh` los vuelve a guardar. Para quitarlos necesitas el script nuevo, y traerlo se hace una sola vez. Parte en una rama nueva y sin cambios pendientes, desde la raíz de tu proyecto. `BASE` es tu clon de esta base, actualizado:
+
+```bash
+BASE=~/ruta/a/claude-agentic-base
+
+git fetch "$BASE" main
+git diff ddf08c5 FETCH_HEAD -- .claude/scripts/third-party-skills.py | git apply --3way
+```
+
+`ddf08c5` es la primera versión con catálogo. Solo cambia el script, y conserva lo que hayas modificado en él. Si tu cambio choca con el nuevo, termina con código 1: resuelve las marcas de conflicto antes de seguir. Después trae el catálogo:
+
+```bash
+python3 .claude/scripts/third-party-skills.py refresh
+```
+
+El plan lista los análisis que va a borrar y señala los distintos a los de la base. Si anotaste algo en uno, cópialo antes de confirmar. Los demás archivos de esa carpeta no se tocan. Revisa el resultado con `git status` y haz el commit con `git add -A`, para que incluya los borrados.
 
 ---
 

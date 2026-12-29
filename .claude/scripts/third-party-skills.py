@@ -466,10 +466,10 @@ def read_catalog(content=None):
     return catalog
 
 
-def load_catalog():
-    """El catálogo ya comprobado: lo que sigue puede confiar en su forma."""
+def load_catalog(reviews=True):
+    """El catálogo ya comprobado: lo que sigue puede confiar en su forma. Sin `reviews`, no mira los análisis."""
     catalog = read_catalog()
-    problems = list(check_catalog(catalog, required=is_base()))
+    problems = list(check_catalog(catalog, stored_review if reviews else lambda file: None, reviews and is_base()))
     if problems:
         raise Stop(f"El catálogo tiene {len(problems)} incumplimientos. Revísalos con validate.", 1)
     return catalog
@@ -1694,45 +1694,57 @@ def refresh(options):
     with exclusive():
         reject_links(in_state("reviews"))
         new, content, received, origin = receive_base(options.source, "No se cambió nada")
+        base, cited = is_base(), cited_reviews(new)
         try:
-            old = load_catalog()
+            old = load_catalog(reviews=base)  # en un proyecto se van a borrar: uno que no calza no impide comparar
         except Stop as stop:
             old = None
             broken = stop
-        texts = {file: received(file) for file in sorted(cited_reviews(new))}
-        # La base conserva todo análisis publicado: hay proyectos que siguen en versiones anteriores.
-        dropped = sorted(cited_reviews(old) - set(texts)) if old and not is_base() else []
-        stored = {file: read_text(in_state(file)) for file in (*texts, *dropped, "catalog.json")}
+        # La base guarda los que trae y no borra ninguno: hay proyectos que siguen en versiones anteriores.
+        texts = {file: received(file) for file in sorted(cited)} if base else {}
+        # Un proyecto los lee en la base: no guarda ninguno y borra los que copió.
+        copies = {} if base else {file: read_text(in_state(file))
+                                  for file in sorted(cited | (cited_reviews(old) if old else set()))}
+        copies = {file: text for file, text in copies.items() if text is not None}
+        stored = {**{file: read_text(in_state(file)) for file in (*texts, "catalog.json")}, **copies}
         rewritten = [file for file in texts if stored[file] not in (None, texts[file])]
-        if old == new and all(stored[file] == text for file, text in texts.items()):
+        if old == new and not copies and all(stored[file] == text for file, text in texts.items()):
             print(f"El catálogo ya está al día. Fecha: {show_date(new['updated'])}. Base: {origin}")
             return 0
 
         print(f"Base: {origin}")
-        if old:
+        if old == new:
+            print(f"El catálogo no cambia. Fecha: {show_date(new['updated'])}")
+        elif old:
             print(f"Catálogo del {show_date(old['updated'])} → {show_date(new['updated'])}")
             if new["updated"] < old["updated"]:
                 print("Aviso: el de la base es más antiguo que el de este proyecto.")
             lines = list(catalog_differences(old, new, read_selection()))
-            if old != new and not lines:
-                lines = ["Cambian datos menores del catálogo, fuera de las fichas."]
-            print("\n".join(lines))
+            print("\n".join(lines or ["Cambian datos menores del catálogo, fuera de las fichas."]))
         else:
             print(f"El catálogo de este proyecto no se puede comparar y se reemplaza completo. {broken}")
         if rewritten:
             print(f"Análisis reescritos: {', '.join(rewritten)}")
+        if copies:
+            print("Análisis que se borrarán de .claude/third-party-skills, porque se leen en la base:")
+        for file, text in copies.items():
+            print(f"  - {file}" + (". La base ya no lo cita" if file not in cited else
+                                   "" if text == received(file) else ". Es distinto al de la base"))
         if not confirmed(options):
             return 3
         if any(read_text(in_state(file)) != text for file, text in stored.items()):
             raise Stop("El catálogo o un análisis cambió mientras se preparaba el cambio. No se tocó: repite el comando.")
 
         with Changes() as change:
-            for file, text in texts.items():  # el catálogo va después: nunca cita un análisis que falte
+            # El catálogo va al final: en la base nunca cita uno que falte, y en un proyecto calza con los que queden.
+            for file, text in (*texts.items(), *((file, None) for file in copies)):
                 change.text(in_state(file), text)
-            change.text(in_state("catalog.json"), content.decode("utf-8"))
-            for file in dropped:
-                change.text(in_state(file), None)
-        print("\nCatálogo actualizado. La selección y las skills instaladas no cambiaron. Revísalas con verify.")
+            if old != new:
+                change.text(in_state("catalog.json"), content.decode("utf-8"))
+        print("\n" + " ".join((
+            *(["Catálogo actualizado."] if old != new else []),
+            *([f"Se borraron {len(copies)} análisis."] if copies else []),
+            "La selección y las skills instaladas no cambiaron. Revísalas con verify.")))
         return 0
 
 

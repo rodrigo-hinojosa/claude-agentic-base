@@ -1913,8 +1913,8 @@ class Remove(Project):
         self.assertGreaterEqual(self.interrupt("remove", "alpha", "--yes", prepare=complete), 4)
 
 
-class Refresh(Project):
-    BASE = "https://github.com/acme/base"
+class Published(Project):
+    """Prepara otra copia de la base, con un catálogo que puede ser más nuevo."""
 
     def setUp(self):
         super().setUp()
@@ -1944,6 +1944,10 @@ class Refresh(Project):
         for name, commit in (("alpha", "8" * 40), ("epsilon", "7" * 40)):
             self.review(name, commit)
             (self.state / f"reviews/{name}-{commit[:7]}.md").rename(state / f"reviews/{name}-{commit[:7]}.md")
+
+
+class Refresh(Published):
+    BASE = "https://github.com/acme/base"
 
     def test_shows_and_applies(self):
         self.evolve()
@@ -2099,6 +2103,179 @@ class Refresh(Project):
             self.assertNotIn(name, output)
             self.assertIn(name, after)
         self.unchanged(0, "refresh", "--from", self.base, text="al día")
+
+
+class Cleanup(Published):
+    """Traer el catálogo en un proyecto que todavía tiene los análisis copiados."""
+
+    COPIES = 5  # dos versiones de alpha, una de beta, una de delta y la exclusión de gamma
+    HEADER = "Análisis que se borrarán"
+
+    def setUp(self):
+        super().setUp()
+        self.publish()
+        (self.state / "tests").rmdir()
+        self.reviews = self.state / "reviews"
+        self.names = sorted(path.name for path in self.reviews.iterdir())
+        self.assertEqual(len(self.names), self.COPIES)
+
+    def rest(self, *skip):
+        """Todo lo del proyecto, salvo los análisis y lo que se indique."""
+        return {name: value for name, value in self.snapshot().items()
+                if "/reviews/" not in name and not name.endswith(skip or "\0")}
+
+    def left(self):
+        return sorted(path.name for path in self.reviews.iterdir()) if self.reviews.exists() else []
+
+    def marked(self, output):
+        """{análisis: lo que el plan dice de él}."""
+        lines = output.split(self.HEADER)[1].splitlines()[1:]
+        listed = [line[4:] for line in lines if line.startswith("  - ")]
+        return dict(line.replace("reviews/", "").partition(".md")[::2] for line in listed)
+
+    def test_removes_the_copies_even_if_nothing_else_changes(self):
+        catalog = self.state / "catalog.json"
+        catalog.write_text(json.dumps(self.catalog, indent=4))  # con otro formato: es el mismo catálogo
+        output = self.unchanged(3, "refresh", "--from", self.base, text="El catálogo no cambia")
+        self.assertEqual(self.marked(output), {name[:-3]: "" for name in self.names})
+        before, verified = self.rest(), self.run_script("verify")
+        self.expect(0, "refresh", "--from", self.base, "--yes", text=f"{self.COPIES} análisis")
+        self.assertEqual(self.left(), [])
+        self.assertEqual(self.rest(), before)
+        self.unchanged(0, "refresh", "--from", self.base, text="al día")
+        self.unchanged(0, "validate", text=f"Sin comprobar: {self.COPIES} análisis")
+        self.assertEqual(self.run_script("verify"), verified)
+
+    def test_points_out_what_would_be_lost(self):
+        """Uno que la persona cambió y uno que la base ya no cita. Lo que ningún catálogo cita no se lee ni se toca."""
+        mine, forgotten = f"alpha-{self.new[:7]}", f"alpha-{self.old[:7]}"
+        path = self.reviews / f"{mine}.md"
+        path.write_text(path.read_text() + "Mi nota.\n")
+        self.incoming["skills"][0]["versions"].pop()
+        state = self.publish()
+        (state / f"reviews/{mine}.md").write_text(path.read_text().replace("Mi nota.\n", ""))
+        (state / f"reviews/{forgotten}.md").unlink()
+        (self.reviews / "propio.md").write_text("nota")
+        (self.reviews / "carpeta.md").mkdir()  # leerla fallaría
+        marks = self.marked(self.unchanged(3, "refresh", "--from", self.base))
+        self.assertIn("distinto al de la base", marks.pop(mine))
+        self.assertIn("la base ya no lo cita", marks.pop(forgotten).lower())
+        self.assertEqual(marks, {name[:-3]: "" for name in self.names if name[:-3] not in (mine, forgotten)})
+        before = self.rest("catalog.json")
+        self.expect(0, "refresh", "--from", self.base, "--yes")
+        self.assertEqual(self.left(), ["carpeta.md", "propio.md"])
+        self.assertEqual(self.rest("catalog.json"), before)
+
+    def test_takes_the_catalog_and_saves_no_review(self):
+        self.evolve()
+        output = self.unchanged(3, "refresh", "--from", self.base, text=("15-01-2027", "epsilon", "v3", self.HEADER))
+        self.assertEqual(sorted(self.marked(output)), [name[:-3] for name in self.names])  # no los que nunca tuvo
+        before = self.rest("catalog.json")
+        self.expect(0, "refresh", "--from", self.base, "--yes", text=(f"{self.COPIES} análisis", "verify"))
+        self.assertEqual((self.left(), self.rest("catalog.json")), ([], before))
+        self.assertEqual(json.loads((self.state / "catalog.json").read_text()), self.incoming)
+        self.incoming["updated"] = "2027-02-01"
+        (self.base / ".claude/third-party-skills/catalog.json").write_text(json.dumps(self.incoming))
+        self.assertNotIn(self.HEADER, self.unchanged(3, "refresh", "--from", self.base, text="01-02-2027"))
+        self.expect(0, "refresh", "--from", self.base, "--yes")
+        self.assertEqual(self.left(), [])
+        self.unchanged(0, "refresh", "--from", self.base, text="al día")
+
+    def test_a_failure_halfway_undoes_everything(self):
+        self.evolve()
+        before, real, writes = self.snapshot(), tps.write_text, self.COPIES + 1
+        for late in (False, True):
+            for point in range(1, writes + 1):
+                calls = []
+
+                def cut(path, text):
+                    calls.append(path.name)
+                    if len(calls) == point and not late:
+                        raise KeyboardInterrupt
+                    real(path, text)
+                    if len(calls) == point:
+                        raise KeyboardInterrupt
+
+                with self.subTest(late=late, point=point), mock.patch.object(tps, "write_text", cut):
+                    self.expect(2, "refresh", "--from", self.base, "--yes")
+                    self.assertEqual(self.snapshot(), before)
+        with mock.patch.object(tps, "write_text", mock.Mock(side_effect=real)) as counted:
+            self.expect(0, "refresh", "--from", self.base, "--yes")
+        # El catálogo va al final: si se corta la luz, los que queden todavía calzan con el suyo.
+        self.assertEqual([call[0][0].name for call in counted.call_args_list], [*self.names, "catalog.json"])
+
+    def test_what_changes_while_asking_is_not_lost(self):
+        path = self.reviews / self.names[0]
+        for name, change in (("cambia", lambda: path.write_text("mío")), ("desaparece", path.unlink)):
+            with self.subTest(name):
+                before = self.rest()
+                self.while_asking(change, 2, "refresh", "--from", self.base, text="cambió")
+                self.assertEqual(path.read_text() if path.exists() else None, "mío" if name == "cambia" else None)
+                self.assertEqual([each for each in self.left() if each != path.name], self.names[1:])
+                self.assertEqual(self.rest(), before)
+                shutil.copy(self.base / ".claude/third-party-skills/reviews" / path.name, path)
+
+    def test_a_copy_that_does_not_match_is_removed_too(self):
+        """El catálogo está sano: se compara igual, y `refresh` deja el proyecto conforme."""
+        path = self.reviews / f"alpha-{self.new[:7]}.md"
+        path.write_text(path.read_text().replace(self.new, "0" * 40))
+        self.unchanged(1, "validate")
+        marks = self.marked(self.unchanged(3, "refresh", "--from", self.base, text="El catálogo no cambia"))
+        self.assertIn("distinto al de la base", marks[path.stem])
+        self.expect(0, "refresh", "--from", self.base, "--yes")
+        self.assertEqual(self.left(), [])
+        self.unchanged(0, "validate")
+
+    def test_with_a_broken_catalog_only_the_base_counts(self):
+        forgotten = f"alpha-{self.old[:7]}.md"
+        self.incoming["skills"][0]["versions"].pop()
+        (self.publish() / "reviews" / forgotten).unlink()
+        self.catalog["skills"][1]["versions"][0].pop("approved")
+        self.save()
+        output = self.unchanged(3, "refresh", "--from", self.base, text="no se puede comparar")
+        self.assertEqual(sorted(self.marked(output)), [name[:-3] for name in self.names if name != forgotten])
+        self.expect(0, "refresh", "--from", self.base, "--yes")
+        self.assertEqual(self.left(), [forgotten])
+
+    def test_rejects_a_base_without_its_reviews(self):
+        """Como otro proyecto: sin ellos no hay contra qué comprobar el catálogo."""
+        shutil.rmtree(self.base / ".claude/third-party-skills/reviews")
+        self.incoming["updated"] = "2027-01-15"
+        (self.base / ".claude/third-party-skills/catalog.json").write_text(json.dumps(self.incoming))
+        self.unchanged(1, "refresh", "--from", self.base, "--yes", text=("No se cambió nada", *self.names))
+
+    def test_never_deletes_other_files(self):
+        """Ni los que nombra un catálogo alterado, ni los que están detrás de un enlace."""
+        outside = self.temporary / "ajeno.md"
+        outside.write_text("mío")
+        good, copies = copy.deepcopy(self.catalog), self.temporary / "copies"
+        self.reviews.rename(copies)
+        for target in ("selection.json", "../settings.json", str(outside)):
+            for index, place in ((0, "disponible"), (2, "excluida")):
+                bad = copy.deepcopy(good)
+                bad["skills"][index].setdefault("excluded", {})["review"] = target
+                for name, local, incoming in (("en la base", good, bad), ("en el proyecto", bad, good)):
+                    with self.subTest(target=target, place=place, name=name):
+                        shutil.rmtree(self.reviews, ignore_errors=True)
+                        shutil.copytree(copies, self.reviews)
+                        self.save(local)
+                        self.incoming = {**incoming, "updated": "2027-01-15"}
+                        self.publish()
+                        before = self.rest("catalog.json")
+                        self.run_script("refresh", "--from", self.base, "--yes")
+                        self.assertEqual((self.rest("catalog.json"), outside.read_text()), (before, "mío"))
+        self.save(good)
+        self.incoming = good
+        shutil.rmtree(self.reviews, ignore_errors=True)
+        shutil.copytree(copies, self.reviews)
+        self.publish()
+        (self.reviews / self.names[0]).unlink()
+        (self.reviews / self.names[0]).symlink_to(copies / self.names[0])
+        self.unchanged(1, "refresh", "--from", self.base, "--yes", text="es un enlace")
+        shutil.rmtree(self.reviews)
+        self.reviews.symlink_to(copies)
+        self.expect(2, "refresh", "--from", self.base, "--yes", text="es un enlace")
+        self.assertEqual(sorted(path.name for path in copies.iterdir()), self.names)
 
 
 class Kept(Project):

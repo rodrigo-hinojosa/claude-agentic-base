@@ -353,15 +353,20 @@ hallado=$(awk '/^---$/{n++; next} n==1 && /^allowed-tools:/' \
 **Mitad de lectura humana** — que cada herramienta declarada la use algún modo. Eso **no lo comprueba ningún comando**, porque exige leer los procedimientos. El barrido de abajo acota el trabajo, no lo reemplaza:
 
 ```bash
-for h in Read Grep Bash Write Edit getAccessibleAtlassianResources getConfluenceContent listConfluenceContentVersions; do
-  printf '%-32s %s\n' "$h" \
-    "$(grep -c "$h" .claude/skills/development-repositories/SKILL.md)"
+skill=.claude/skills/development-repositories/SKILL.md
+awk '/^---$/{n++; next} n==1 && sub(/^allowed-tools: */, ""){gsub(/, */, "\n"); print}' "$skill" |
+while IFS= read -r h; do
+  printf '%-32s %s\n' "${h##*__}" \
+    "$(awk '/^---$/ && n<2 {n++; next} /^## 8\./{exit} n==2' "$skill" | grep -cw -e "${h##*__}" -e "$h")"
 done
 ```
 
-Una herramienta con una sola aparición está nombrada **solo en el frontmatter**, y es candidata a superficie de más.
+Toma la lista del frontmatter y cuenta en cuántas líneas aparece cada una en las secciones anteriores a la 8, que son las de los procedimientos. La sección 8 queda fuera porque nombra todas las herramientas, se usen o no. Un `0` marca una candidata a superficie de más, y se lee según el tipo:
 
-> **Caso observado en el workspace de origen**: una versión anterior de esta sección cerraba con el veredicto `Conforme` y un comando que no comprobaba nada — solo imprimía la línea, y salía 0 dijera lo que dijera. Era *un verificador se parece a un resultado limpio* dentro de la sección escrita para evitarlo. Al corregirlo, ese mismo barrido encontró que `Glob` estaba declarada y ningún modo la usaba: se retiró, y el allowlist quedó en **siete** herramientas.
+- **De Atlassian**: los procedimientos las invocan por su nombre. Con `0`, ningún modo la usa y sobra.
+- **De archivos y terminal** (`Read`, `Grep`, `Bash`, `Write`, `Edit`): los procedimientos dicen la acción, no la herramienta. Con `0` hay que encontrar el modo que lee, busca, corre un script, crea o edita un archivo; si ninguno lo hace, sobra.
+
+> **Caso observado en el workspace de origen**: una versión anterior de esta sección cerraba con el veredicto `Conforme` y un comando que no comprobaba nada — solo imprimía la línea, y salía 0 dijera lo que dijera. Era *un verificador se parece a un resultado limpio* dentro de la sección escrita para evitarlo. Al corregirlo, el barrido de entonces encontró que `Glob` estaba declarada y ningún modo la usaba: se retiró, y el allowlist quedó en **siete** herramientas.
 
 ---
 

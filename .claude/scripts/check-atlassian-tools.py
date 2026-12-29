@@ -289,7 +289,7 @@ def main():
     if inconclusive:
         print(f"No se pudo contrastar con el servidor: {inconclusive}")
     if failures:
-        print(f"No conforme: {len(failures)} incumplimientos")
+        print(f"No conforme: {len(failures)} incumplimiento{'' if len(failures) == 1 else 's'}")
         return 1
     if inconclusive:
         return 2

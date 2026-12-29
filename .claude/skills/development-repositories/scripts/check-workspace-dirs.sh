@@ -60,13 +60,13 @@
 # script sale con el código de precondición y lo dice, en vez de reportar cero.
 #
 # -----------------------------------------------------------------------------
-# Este script no invoca git, y por eso no incluye lib-repo-state.sh
+# Este script no invoca git
 # -----------------------------------------------------------------------------
 #
 # Compara dos listas de texto —los nombres del catálogo y las rutas de la
 # configuración— y no lee el estado de ningún repositorio: ni presencia, ni rama,
-# ni limpieza. Incluir la biblioteca compartida sin usar ninguna de sus funciones
-# sería dependencia muerta. La regla de la skill de invocar git solo a través de
+# ni limpieza. Carga `lib-repo-state.sh` solo porque `lib-repo-set.sh`, que lee el
+# catálogo, la exige. La regla de la skill de invocar git solo a través de
 # `repo_git` se cumple acá porque no hay ninguna invocación de git que hacer.
 #
 # Consecuencia deliberada: este detector NO dice si un repositorio está clonado.
@@ -116,6 +116,10 @@
 #    el catálogo contra su fuente es el modo `sincronizar` de la skill.
 
 set -eu
+
+# Con CDPATH exportada, `cd` busca primero ahí las rutas relativas e imprime el
+# destino: el script operaría sobre otra carpeta sin aviso.
+unset CDPATH
 
 # -----------------------------------------------------------------------------
 # Constantes
@@ -341,10 +345,11 @@ fi
 
 
 # 3. Raíz de clones resuelta. Orden: --root, REPOS_ROOT, directorio padre
-#    del workspace (layout.md §3).
+#    del workspace (layout.md §3). El valor del entorno lo guarda la biblioteca,
+#    que usa ese mismo nombre para su estado y lo limpia al cargarse.
 if [ -z "$RAIZ" ]; then
-    if [ -n "${REPOS_ROOT:-}" ]; then
-        RAIZ="$REPOS_ROOT"
+    if [ -n "$REPOS_ROOT_ENTORNO" ]; then
+        RAIZ="$REPOS_ROOT_ENTORNO"
         RAIZ_ORIGEN='REPOS_ROOT'
     else
         RAIZ="$WORKSPACE/.."
@@ -374,8 +379,8 @@ esac
 
 # 5. Catálogo legible. Orden: --catalog, REPOS_CATALOG, repositories.md.
 if [ -z "$CATALOGO" ]; then
-    if [ -n "${REPOS_CATALOG:-}" ]; then
-        CATALOGO="$REPOS_CATALOG"
+    if [ -n "$REPOS_CATALOG_ENTORNO" ]; then
+        CATALOGO="$REPOS_CATALOG_ENTORNO"
         CATALOGO_ORIGEN='REPOS_CATALOG'
     else
         CATALOGO="$DIR_SCRIPT/../$CATALOGO_POR_DEFECTO"

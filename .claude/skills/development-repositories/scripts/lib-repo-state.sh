@@ -146,6 +146,11 @@
 
 set -eu
 
+# Git usa estas variables antes que la ruta de `-C`. Si quien invoca las tiene
+# exportadas (por ejemplo, desde un hook), todos los repositorios darían el
+# estado de uno solo.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_NAMESPACE
+
 # -----------------------------------------------------------------------------
 # Envoltorio de git
 # -----------------------------------------------------------------------------

@@ -119,3 +119,21 @@ Dos ajustes que no estaban en el diseño:
 
 - Un análisis local que no calza ya no impide comparar los catálogos. Antes `refresh` decía que el catálogo no se podía comparar, aunque estuviera sano.
 - El README pide hacer el commit con `git add -A`. El bloque deja el script preparado, pero los borrados no, y un commit a secas los dejaría fuera.
+
+## Historia 5: vigilar el peso
+
+La copia agrega hoy 131.899 bytes: 1.044.732 menos los 912.833 de la línea base, que se volvió a medir y no cambió. Quedan 68.101 bytes hasta el tope. Los casos provocados se corrieron en clones temporales con archivos reales, y el peso de cada uno se midió aparte, con `git archive` y `tar`.
+
+| Fecha | Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- | --- |
+| 2026-12-29 | T030, suite completa con las dos pruebas nuevas | Pasan | 190 de 190 | Conforme |
+| 2026-12-29 | T031, sin cambios, y en un clon sin historial | Pasan | Pasan | Conforme |
+| 2026-12-29 | T031, copia justo en el tope, y 1 byte sobre él | Pasa y falla | Con 200.000 pasa. Con 200.001 falla | Conforme |
+| 2026-12-29 | T031, 1.000 bytes sobre el tope, sin commit y con commit (SC-009) | Falla, con el peso y el tope | "agrega 201.000 bytes a un proyecto y el tope es 200.000", en ambos casos | Conforme |
+| 2026-12-29 | T031, 300 KB fuera de la copia, y en un archivo que Git ignora | Pasan | Pasan, y el peso no cambia | Conforme |
+| 2026-12-29 | T031, sin la línea de `reviews` en `.gitattributes` | Falla | Falla y nombra los 11 análisis. También pasa el tope: 205.726 bytes | Conforme |
+| 2026-12-29 | T031, un solo análisis en la copia, con el peso bajo el tope (FR-025) | Falla | Con 141.463 bytes falla y lo nombra. La de peso pasa | Conforme |
+| 2026-12-29 | T031, tope subido en la prueba, y una ruta menos en el comando del README | Fallan | Fallan | Conforme |
+| 2026-12-29 | T031, estado de los clones y de la base antes y después de correrlas | Ningún cambio | Ninguno, contando contenido y fechas de `.git` | Conforme |
+
+Un ajuste a una prueba de la historia 1: Git le cambiaba la fecha a objetos que ya estaban en `.git`, sin tocar su contenido. Ahora la prueba usa solo objetos temporales.

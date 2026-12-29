@@ -116,8 +116,8 @@
 
 **Independent Test**: ejecutar las pruebas con la base actual, que pasan, y con un archivo agregado que supere el tope, que fallan.
 
-- [ ] T030 [US5] Agregar a `.claude/third-party-skills/tests/test_copy.py` la prueba de peso y la del exceso provocado, con `Peso de la copia.Qué se suma`, `Peso de la copia.Línea base` y `Peso de la copia.Tope` de `data-model.md` §5. La línea base queda como constante, con su commit y su método al lado. El mensaje dice cuánto agrega la copia y cuál es el tope (FR-024, FR-026, D11)
-- [ ] T031 [US5] Comprobar en un clon temporal que las pruebas pasan sin cambios, fallan con 1 KB sobre el tope y fallan si se quita la línea de `reviews` de `.gitattributes`, aunque el peso siga bajo el tope (SC-009). Comprobar que correrlas no escribe en el repositorio. Registrar el resultado en `specs/007-analisis-solo-en-base/evidence.md` y commitear con `test: vigilar el peso de la copia de la base`
+- [X] T030 [US5] Agregar a `.claude/third-party-skills/tests/test_copy.py` la prueba de peso y la del exceso provocado, con `Peso de la copia.Qué se suma`, `Peso de la copia.Línea base` y `Peso de la copia.Tope` de `data-model.md` §5. La línea base queda como constante, con su commit y su método al lado. El mensaje dice cuánto agrega la copia y cuál es el tope (FR-024, FR-026, D11)
+- [X] T031 [US5] Comprobar en un clon temporal que las pruebas pasan sin cambios, fallan con 1 KB sobre el tope y fallan si se quita la línea de `reviews` de `.gitattributes`, aunque el peso siga bajo el tope (SC-009). Comprobar que correrlas no escribe en el repositorio. Registrar el resultado en `specs/007-analisis-solo-en-base/evidence.md` y commitear con `test: vigilar el peso de la copia de la base`
 
 **Checkpoint**: las cinco historias completas. Detenerse y reportar.
 

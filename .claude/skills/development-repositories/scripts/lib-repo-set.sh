@@ -18,7 +18,7 @@
 # El parseo del catálogo y la resolución de la raíz de clones nacieron dentro de
 # run-across-repos.sh. prepare-workspace.sh necesita exactamente
 # los mismos: el mismo archivo, la misma sección, la misma exclusión del
-# workspace por nombre, la misma precedencia entre --root, DEV_REPOS_ROOT y el
+# workspace por nombre, la misma precedencia entre --root, REPOS_ROOT y el
 # default. Copiarlos habría dejado dos lecturas del mismo catálogo divergiendo en
 # silencio, que es lo que prohíbe .claude/rules/09-punteros-y-replicas.md.
 #
@@ -59,12 +59,13 @@
 #
 #   repos_resolve_root <ruta_de_opcion>
 #       Fija REPOS_ROOT y REPOS_ROOT_ORIGEN. Precedencia: la opción, luego
-#       DEV_REPOS_ROOT, luego el directorio padre del workspace (layout.md §3).
+#       la variable de entorno REPOS_ROOT, luego el directorio padre del
+#       workspace (layout.md §3).
 #       Devuelve 1 si la raíz no existe o si cae dentro del árbol del workspace.
 #
 #   repos_resolve_catalog <ruta_de_opcion> <dir_del_script>
 #       Fija REPOS_CATALOG y REPOS_CATALOG_ORIGEN. Precedencia: la opción, luego
-#       DEV_REPOS_CATALOG, luego repositories.md de la skill.
+#       la variable de entorno REPOS_CATALOG, luego repositories.md de la skill.
 #
 #   repos_parse_catalog
 #       Lee REPOS_CATALOG y fija REPOS_NOMBRES, REPOS_ENTRADAS,
@@ -149,6 +150,12 @@ REPOS_TAB=$(printf '\t')
 # -----------------------------------------------------------------------------
 # Estado que fijan las funciones de esta biblioteca
 # -----------------------------------------------------------------------------
+
+# REPOS_ROOT y REPOS_CATALOG son a la vez variables de entorno de quien opera y
+# estado de esta biblioteca. Lo que traiga el entorno se guarda antes de limpiar
+# el estado; si no, la variable se ignoraría en silencio.
+REPOS_ROOT_ENTORNO="${REPOS_ROOT:-}"
+REPOS_CATALOG_ENTORNO="${REPOS_CATALOG:-}"
 
 REPOS_WORKSPACE=''
 REPOS_ROOT=''
@@ -261,9 +268,9 @@ repos_resolve_root() {
     if [ -n "$_sr_opcion" ]; then
         REPOS_ROOT="$_sr_opcion"
         REPOS_ROOT_ORIGEN='--root'
-    elif [ -n "${DEV_REPOS_ROOT:-}" ]; then
-        REPOS_ROOT="$DEV_REPOS_ROOT"
-        REPOS_ROOT_ORIGEN='DEV_REPOS_ROOT'
+    elif [ -n "$REPOS_ROOT_ENTORNO" ]; then
+        REPOS_ROOT="$REPOS_ROOT_ENTORNO"
+        REPOS_ROOT_ORIGEN='REPOS_ROOT'
     else
         REPOS_ROOT="$REPOS_WORKSPACE/.."
         REPOS_ROOT_ORIGEN='default, directorio padre del workspace'
@@ -278,7 +285,7 @@ repos_resolve_root() {
     REPOS_ROOT="$_sr_resuelta"
 
     # La raíz resuelta debe quedar FUERA del árbol del workspace. Vale para el
-    # default y para un valor de DEV_REPOS_ROOT. Sin esta comprobación, las
+    # default y para un valor de REPOS_ROOT. Sin esta comprobación, las
     # razones registradas en el análisis del workspace de origen quedarían
     # sostenidas por una afirmación en prosa, y con la raíz calculada a partir
     # de dónde está el workspace, apuntarla adentro es un error fácil de
@@ -300,9 +307,9 @@ repos_resolve_catalog() {
     if [ -n "$_sc_opcion" ]; then
         REPOS_CATALOG="$_sc_opcion"
         REPOS_CATALOG_ORIGEN='--catalog'
-    elif [ -n "${DEV_REPOS_CATALOG:-}" ]; then
-        REPOS_CATALOG="$DEV_REPOS_CATALOG"
-        REPOS_CATALOG_ORIGEN='DEV_REPOS_CATALOG'
+    elif [ -n "$REPOS_CATALOG_ENTORNO" ]; then
+        REPOS_CATALOG="$REPOS_CATALOG_ENTORNO"
+        REPOS_CATALOG_ORIGEN='REPOS_CATALOG'
     else
         if [ -z "$_sc_dir_script" ]; then
             repos_error 'repos_resolve_catalog requiere el directorio del script para el catálogo por defecto.'

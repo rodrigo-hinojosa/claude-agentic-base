@@ -42,6 +42,10 @@
 
 set -eu
 
+# Con CDPATH exportada, `cd` busca primero ahí las rutas relativas e imprime el
+# destino: el script operaría sobre otra carpeta sin aviso.
+unset CDPATH
+
 # La ruta del ejecutor se resuelve relativa a este script, nunca contra el
 # directorio de trabajo ni contra una ruta absoluta del entorno de una persona.
 # Una ruta fija vuelve la skill inoperante en cualquier otro clon del

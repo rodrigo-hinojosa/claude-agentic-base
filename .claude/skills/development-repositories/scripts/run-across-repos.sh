@@ -67,6 +67,10 @@
 
 set -eu
 
+# Con CDPATH exportada, `cd` busca primero ahí las rutas relativas e imprime el
+# destino: el script operaría sobre otra carpeta sin aviso.
+unset CDPATH
+
 # -----------------------------------------------------------------------------
 # Constantes
 # -----------------------------------------------------------------------------

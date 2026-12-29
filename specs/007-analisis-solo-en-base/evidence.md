@@ -46,9 +46,10 @@ El peso es la suma de los archivos que entrega `git archive <commit> .claude .sp
 
 | Prueba | Cambio | Motivo |
 | --- | --- | --- |
-| `Case.setUp`, preparación común | Crea la carpeta `tests` | Así se reconoce la base (D1) |
+| `Case.setUp`, preparación común | Crea la carpeta `tests` con un archivo de prueba vacío | Así se reconoce la base (D1) |
 | `test_warns_about_what_would_be_lost` | Al final exige que la carpeta de análisis quede igual | Antes exigía que `refresh` borrara dos, y FR-019 lo prohíbe en la base |
 | `Refresh`, su preparación | Pasa a la clase `Published`, sin cambios | La usan también las pruebas de la historia 4 |
+| `test_each_rule` | Suma dos casos. Los anteriores no cambian | La rama de la base ya no admite `..` ni `/.` (T032) |
 
 ## Historia 2: instalar con la misma protección
 
@@ -137,3 +138,69 @@ La copia agrega hoy 131.899 bytes: 1.044.732 menos los 912.833 de la línea base
 | 2026-12-29 | T031, estado de los clones y de la base antes y después de correrlas | Ningún cambio | Ninguno, contando contenido y fechas de `.git` | Conforme |
 
 Un ajuste a una prueba de la historia 1: Git le cambiaba la fecha a objetos que ya estaban en `.git`, sin tocar su contenido. Ahora la prueba usa solo objetos temporales.
+
+## Cierre: revisión independiente (T032)
+
+La hizo el 29-12-2026 un agente de solo lectura que no participó en la implementación, sobre `89a74fd` y con reproducciones en copias temporales. No encontró forma de instalar sin comparar, salvo hacer pasar el proyecto por la base. Ninguno de sus diez hallazgos es de gravedad alta. Cada corrección tiene una prueba que antes fallaba.
+
+| N.º | Gravedad | Hallazgo | Resultado |
+| --- | --- | --- | --- |
+| 1 | Media | Si un archivo no se podía escribir ni reponer, `refresh` no deshacía lo demás: se podían perder los 11 análisis, con un código que promete lo contrario | Corregido. También vale para `install`, `update` y `remove` |
+| 2 | Baja | Una carpeta `tests` sin pruebas hacía pasar un proyecto por la base | Corregido: tiene que haber pruebas. Falsificarlas queda como riesgo declarado en D1 |
+| 3 | Baja | La rama de la base admitía `..`, y el enlace podía llevar a otro repositorio | Corregido |
+| 4 | Baja | `--from` vacío se ignoraba sin aviso | Corregido: código 2 |
+| 5 | Baja | `--from` con un usuario que no existe terminaba en un error de Python | Corregido: código 2 y qué se esperaba |
+| 6 | Baja | El plan no avisaba que faltaba una skill relacionada si la base la había retirado | Corregido |
+| 7 | Baja | `refresh` no podía quitar un análisis dañado | Corregido |
+| 8 | Baja | Al deshacer, un archivo perdía sus permisos | Corregido |
+| 9 | Baja | Si `reviews` se cambiaba por un enlace mientras preguntaba, borraba fuera del proyecto | Corregido: se revisa otra vez después de confirmar |
+| 10 | Baja | Un error del sistema al leer la base no decía "No se instaló nada" | Corregido |
+| 10 | Baja | `validate` cuenta de menos los análisis sin comprobar si hay fichas rotas | Sin cambio: esa copia ya termina como no conforme y nombra cada ficha |
+
+| Prueba | Observado | Resultado |
+| --- | --- | --- |
+| Pruebas nuevas antes de corregir | Fallan todas | Conforme |
+| Suite completa después de corregir | 196 de 196 | Conforme |
+| Doce errores provocados en las líneas nuevas | Los doce se detectan | Conforme |
+| Archivo bloqueado, catálogo bloqueado y carpeta sin escritura, en un proyecto y en la base | Código 2 y 0 archivos distintos, contando permisos | Conforme |
+| 25.944 corridas con un catálogo alterado, de la base o del proyecto | Sin excepciones ni caracteres de control en la salida | Conforme |
+| 520 combinaciones al azar de estado local, selección, opciones y base | Nunca descargó sin comparar ni instaló algo alterado, retirado o excluido | Conforme |
+
+No se probó en Linux, con disco lleno, con un corte de energía durante `refresh` ni con una base privada real.
+
+## Cierre: recorrido final (T033)
+
+Se corrió el 29-12-2026 sobre el script ya corregido, contra la base publicada en `a7313c4`.
+
+| Sección del quickstart | Observado | Resultado |
+| --- | --- | --- |
+| 1. Pruebas | 196 de 196. De la 006 cambian solo las de la tabla de SC-010 | Conforme |
+| 2. Partir un proyecto | 0 análisis, 0 pruebas y catálogo idéntico. Agrega 132.970 bytes, 65.501 menos que los 198.471 anteriores. Los 14 comandos sin red terminan con código 0. Los 11 enlaces abren y calzan con su ficha. Otra versión agrega entre 0,7 y 4,5 KB | Conforme |
+| 3. Instalar | Las diez filas dan lo esperado, con 0 archivos cambiados en las que se detienen | Conforme |
+| 4. Exigencia en la base | 55 de 55 alteraciones detectadas, y también borrar todos los análisis o la carpeta | Conforme |
+| 5. Actualizar un proyecto | Igual que en la historia 4, en las tres versiones y en las dos fusiones | Conforme |
+| 6. Tiempo hasta mostrar el plan, tres corridas | 2,2, 3,0 y 2,5 segundos contra la base publicada, y 0,1 contra un clon | Conforme |
+| 6. Artefactos de la 006, configuración, reglas, catálogo y análisis (FR-028) | Sin cambios desde `a7313c4` | Conforme |
+| 6. Rutas locales y datos personales en los archivos cambiados | 0 | Conforme |
+| 6. Una persona sigue el bloque del README (T035) | | Pendiente |
+
+El README suma "Antes de publicar un cambio en la base", con el comando de las pruebas: no estaba escrito en ninguna parte y no hay integración continua que las corra.
+
+## Resultado por criterio (T034)
+
+| Criterio | Resultado | Dónde |
+| --- | --- | --- |
+| SC-001 | Conforme: 0 análisis, 132,9 KB agregados, 65,5 menos | Recorrido final, 2 |
+| SC-002 | Conforme: 4,5 KB la que más agrega | Recorrido final, 2 |
+| SC-003 | Conforme: 100 % | Historia 3 |
+| SC-004 | Conforme | Recorrido final, 2 |
+| SC-005 | Conforme: 11 de 11 | Recorrido final, 2 |
+| SC-006 | Conforme: 0 skills y 0 archivos | Recorrido final, 3 |
+| SC-007 | Conforme en las tres versiones | Recorrido final, 5 |
+| SC-008 | Conforme en las tres versiones | Recorrido final, 5 |
+| SC-009 | Conforme | Historia 5 |
+| SC-010 | Conforme, con las que cambiaron listadas | Historia 3 |
+| SC-011 | Conforme | Recorrido final, 3 |
+| SC-012 | Conforme | Recorrido final, 3 |
+
+Pendiente después de integrar: repetir la primera fila de la sección 3 contra la base ya publicada.

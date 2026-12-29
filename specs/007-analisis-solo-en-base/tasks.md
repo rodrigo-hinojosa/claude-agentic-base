@@ -125,9 +125,9 @@
 
 ## Phase 8: Polish y cierre
 
-- [ ] T032 Revisar los cambios de `.claude/scripts/third-party-skills.py` con un agente independiente de solo lectura, enfocado en saltarse la comparación, borrar un archivo ajeno, rutas hostiles en el catálogo recibido, enlaces simbólicos en `reviews`, e interrupciones a mitad de camino. Cada defecto confirmado se corrige con su prueba
-- [ ] T033 Correr las secciones 1 a 6 de `specs/007-analisis-solo-en-base/quickstart.md` sobre el estado final, salvo la fila que sigue una persona. Incluye la lista de pruebas de la 006 que cambiaron (SC-010), el tiempo de la comparación en tres corridas, los artefactos de la 006 sin cambios (FR-028) y la búsqueda de datos locales. Corregir toda desviación
-- [ ] T034 Completar `specs/007-analisis-solo-en-base/evidence.md` con el resultado por criterio, SC-001 a SC-012, y dejar `Pendiente` lo no corrido. Actualizar la memoria de continuidad y commitear con `docs: evidencia de validación de los análisis solo en la base`
+- [X] T032 Revisar los cambios de `.claude/scripts/third-party-skills.py` con un agente independiente de solo lectura, enfocado en saltarse la comparación, borrar un archivo ajeno, rutas hostiles en el catálogo recibido, enlaces simbólicos en `reviews`, e interrupciones a mitad de camino. Cada defecto confirmado se corrige con su prueba
+- [X] T033 Correr las secciones 1 a 6 de `specs/007-analisis-solo-en-base/quickstart.md` sobre el estado final, salvo la fila que sigue una persona. Incluye la lista de pruebas de la 006 que cambiaron (SC-010), el tiempo de la comparación en tres corridas, los artefactos de la 006 sin cambios (FR-028) y la búsqueda de datos locales. Corregir toda desviación
+- [X] T034 Completar `specs/007-analisis-solo-en-base/evidence.md` con el resultado por criterio, SC-001 a SC-012, y dejar `Pendiente` lo no corrido. Actualizar la memoria de continuidad y commitear con `docs: evidencia de validación de los análisis solo en la base`
 - [ ] T035 **(dueño)** Seguir sin ayuda la sección de `README.md` que trae el script nuevo, en un proyecto de prueba de `a7313c4` y con el clon de T029 como `BASE`, que prepara el agente. Llega a 0 análisis sin preguntar nada. Registrar el resultado en `specs/007-analisis-solo-en-base/evidence.md` y corregir lo que haya tenido que adivinar
 - [ ] T036 **(dueño)** Pedir confirmación para subir la rama `007-analisis-solo-en-base` y abrir el pull request, con `specs/007-analisis-solo-en-base/evidence.md` como respaldo. El merge es otra confirmación
 

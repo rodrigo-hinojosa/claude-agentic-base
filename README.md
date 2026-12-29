@@ -20,7 +20,7 @@ Configuración reutilizable de Claude Code en **dos carpetas**: `.claude/` (regl
 | `.claude/agents/` | Sí | Los tres agentes de rol del patrón plan→gate→ejecución: `product-owner`, `developer`, `atlassian-executor` |
 | `.claude/contracts/` | Sí | Autoridad runtime del patrón de escritura gobernada: `write-plan.md` (plan sellado por hash) y `publish-authorization.md` (autorización de push por rama) |
 | `.claude/scripts/` | Sí | `check-atlassian-tools.py`: comprueba que la conexión, los permisos y las herramientas de Atlassian que declaran skills y agentes calcen con MCP v2. `third-party-skills.py`: instala y mantiene las skills de terceros |
-| `.claude/third-party-skills/` | Sí | Catálogo de skills de terceros, con el análisis de seguridad de cada una. No trae su contenido |
+| `.claude/third-party-skills/` | Sí | Catálogo de skills de terceros. No trae su contenido, y sus análisis de seguridad quedan solo en la base |
 | `.claude/output-styles/` | Sí | Estilos `socio-estrategico` y `redaccion-producto` |
 | `.claude/commands/` | Sí | README: formato de comandos heredado (se recomienda skills) |
 | `.claude/workflows/` | Sí | README: cómo se generan y guardan los dynamic workflows |
@@ -44,7 +44,7 @@ Requisitos: Claude Code 2.1.352 o posterior (`claude --version`), Git y Python 3
 En la raíz de un repo nuevo. La base tiene que ser un clon de git, y se copia su último commit. Ajusta la ruta a donde tienes la base, o a donde quieres tenerla:
 
 ```bash
-BASE=~/ruta/a/claude-agentic-base
+BASE="$HOME/ruta/a/claude-agentic-base"
 ```
 
 Si aún no la tienes, clónala:
@@ -181,7 +181,7 @@ python3 .claude/scripts/third-party-skills.py show webapp-testing
 python3 .claude/scripts/third-party-skills.py install webapp-testing
 ```
 
-`list` muestra las once con su peso; `show`, los requisitos, envíos de datos y avisos de una; e `install`, el plan, y pregunta antes de instalar.
+`list` muestra las once con su peso; `show`, los requisitos, envíos de datos y avisos de una; e `install`, el plan, y pregunta antes de instalar. Antes del plan compara tu catálogo con el de la base, así que necesita acceso a ella. Si una ficha no coincide, no instala nada.
 
 1. Revisa el plan y responde `s`. Acepta varios nombres, o `--all`.
 2. Instala tú los requisitos que muestra la ficha. El script avisa cuáles no encuentra, pero no los instala. Si dice "no comprobado", no tiene cómo saberlo, aunque ya esté instalado.
@@ -213,31 +213,46 @@ Cuatro skills se usan solo cuando escribes su comando: `/anatomy`, `/archify`, `
 
 | Para | Comando |
 | --- | --- |
-| Instalar las del proyecto después de clonarlo | `install` |
+| Instalar las del proyecto después de clonarlo | `install`, o `install --from <carpeta>` para compararlas con tu clon de la base |
 | Comprobar que nadie las cambió y que siguen vigentes | `verify` |
 | Traer el catálogo vigente, desde el repositorio publicado de la base | `refresh`, o `refresh --from <carpeta>` para usar tu clon |
-| Pasar a la versión vigente del catálogo | `update`, o `update <skill>` |
+| Pasar a la versión vigente del catálogo | `update`, o `update <skill>`. También acepta `--from <carpeta>` |
 | Quitar una | `remove <skill>` |
 
 Todos van después de `python3 .claude/scripts/third-party-skills.py`. `install`, `update`, `remove` y `refresh` muestran el plan y preguntan. Sin una terminal que responda, no cambian nada y piden `--yes`. Si cambiaste a mano una skill instalada, `update` y `remove` no la tocan, salvo que agregues `--discard-changes`.
 
-Para actualizar: `refresh`, que muestra en su plan qué cambia, luego `update` y `verify`. Al final haz commit. `refresh` cambia `catalog.json` y `reviews/`; los demás, los mismos dos archivos que al instalar.
+Para actualizar: `refresh`, que muestra en su plan qué cambia, luego `update` y `verify`. Al final haz commit. `refresh` cambia `catalog.json`, y borra los análisis si tu proyecto todavía los tiene copiados; los demás cambian los mismos dos archivos que al instalar.
 
 | Código | Significado |
 | --- | --- |
 | 0 | Hecho, o todo conforme |
 | 1 | Hay algo que corregir; lo indica |
-| 2 | No se pudo completar, por ejemplo sin red, o el comando está mal escrito. No quedó ningún cambio |
+| 2 | No se pudo completar, por ejemplo sin red, o el comando está mal escrito. No quedó ningún cambio, salvo en lo que el mensaje nombre |
 | 3 | Falta confirmar. No cambió nada |
 
-**Sin red o en la nube.** Al clonar, las skills no están hasta que corras `install`, que necesita internet. Lo mismo vale para una sesión de Claude Code en la nube.
+**Sin red o en la nube.** Al clonar, las skills no están hasta que corras `install`, que necesita internet y acceso a la base. Lo mismo vale para una sesión de Claude Code en la nube.
+
+**Si tu base es privada o no responde**, `install`, `update` y `refresh` se detienen sin cambiar nada, porque el script nunca usa credenciales. Indica tu clon de la base, actualizado. Vale solo para ese comando:
+
+```bash
+python3 .claude/scripts/third-party-skills.py install webapp-testing --from ~/ruta/a/claude-agentic-base
+```
 
 ### Qué cubre la seguridad y qué no
 
-Cada versión se analizó antes de entrar al catálogo, y el script comprueba que lo descargado sea exactamente eso. El análisis de cada una está en `.claude/third-party-skills/reviews/`. Conviene saber:
+Cada versión se analizó antes de entrar al catálogo, y el script comprueba que lo descargado sea exactamente eso. Los análisis están solo en la base: no se copian a tu proyecto, y `show` da el enlace al de cada versión. Los hallazgos graves que la base aceptó, con su motivo, sí están en tu catálogo.
+
+Qué se comprueba depende de la copia, y `validate` dice cuál es:
+
+| Copia | Qué se comprueba |
+| --- | --- |
+| La base | Que cada versión y cada skill excluida tenga su análisis, del mismo commit y la misma huella |
+| Un proyecto | Que el catálogo no tenga errores. `install`, `update` y `refresh` comprueban además que la base tenga todos sus análisis, y los dos primeros, que tus fichas coincidan con las suyas |
+
+Conviene saber:
 
 - **Lo que una skill descarga al usarse no se analizó por dentro.** La ficha dice qué es y en qué versión. Tampoco los requisitos que instalas tú.
-- **Un retiro no te avisa solo.** Si aparece un problema, la ficha se marca como retirada en la base. Te enteras al correr `refresh` y `verify`. Si pasa, usa `update` para pasar a la versión vigente, o `remove` si no hay otra.
+- **Un retiro no te avisa solo.** Si aparece un problema, la ficha se marca como retirada en la base. Desde ahí `install` y `update` no la instalan, aunque tu catálogo todavía la muestre vigente. De una que ya tienes instalada te enteras al correr `refresh` y `verify`. Si pasa, usa `update` para pasar a la versión vigente, o `remove` si no hay otra.
 - **Los límites rigen solo dentro de Claude Code**, y están en `.claude/settings.json`. No alcanzan a un plugin que traiga la misma skill, a las skills de claude.ai ni a tu propia terminal.
 - **Las confirmaciones reconocen formas conocidas de cada comando.** Escrito de otra manera podría pasar sin preguntar. La regla 10 dice qué está bloqueado y qué es solo una instrucción.
 
@@ -247,13 +262,18 @@ La base cambia tres cosas en todas las sesiones de Claude Code del proyecto, use
 
 ### Sumar el catálogo a un proyecto que ya usa la base
 
-Si tu proyecto no tiene la carpeta `.claude/third-party-skills/`, tampoco tiene `refresh`: esa primera vez el catálogo se trae como una fusión. Si la URL de `.mcp.json` contiene `/v1/`, no sigas estos pasos: "Migrar una copia desde MCP v1" trae también el catálogo. Parte en una rama nueva y sin cambios pendientes, desde la raíz de tu proyecto. `BASE` es tu clon de esta base, actualizado:
+Si tu proyecto no tiene la carpeta `.claude/third-party-skills/`, tampoco tiene `refresh`: esa primera vez el catálogo se trae como una fusión. Si la URL de `.mcp.json` contiene `/v1/`, no sigas estos pasos: "Migrar una copia desde MCP v1" trae también el catálogo. Parte en una rama nueva y sin cambios pendientes, desde la raíz de tu proyecto. `BASE` es la ruta de tu clon de esta base, con su rama `main` al día. Si no la definiste en esta terminal:
 
 ```bash
-BASE=~/ruta/a/claude-agentic-base
+BASE="$HOME/ruta/a/claude-agentic-base"
+```
 
+En el bloque que sigue, `git status` no debe mostrar nada:
+
+```bash
+git status --short
 git fetch "$BASE" main
-git diff c30b88d FETCH_HEAD -- .claude ':(exclude).claude/third-party-skills/tests' | git apply --3way
+git diff c30b88d FETCH_HEAD -- .claude ':(exclude).claude/third-party-skills/reviews' ':(exclude).claude/third-party-skills/tests' | git apply --3way
 ```
 
 `c30b88d` es la última versión sin catálogo. Si hay conflictos, `git apply` termina con código 1 y aplica el resto. Lo normal es que aparezcan en `.claude/settings.json`: conserva tus permisos y agrega los bloques `env` y `skillOverrides` y las reglas nuevas de `ask` y `deny`. Si ya tenías un bloque `env`, une los dos en uno. Cuando los resuelvas:
@@ -264,6 +284,69 @@ python3 .claude/scripts/third-party-skills.py validate
 ```
 
 El primero debe mostrar solo tus propios cambios, y el segundo, terminar con `Conforme`. `validate` no revisa `ask` ni `deny`, y de esas reglas dependen las confirmaciones. Por eso importa leer ese `git diff`. Después haz commit, integra la rama y sigue en "Elegir e instalar".
+
+### Quitar los análisis de un proyecto que ya los tiene
+
+Si tu proyecto tiene la carpeta `.claude/third-party-skills/reviews/`, copió la base cuando todavía incluía los análisis. Sigue funcionando así, pero su `refresh` los vuelve a guardar. Para quitarlos necesitas el script nuevo, y traerlo se hace una sola vez. Corre todo en tu terminal, en la raíz de tu proyecto, que es la carpeta que contiene `.claude/`.
+
+1. En tu rama principal, comprueba que no tengas cambios pendientes: este comando no debe mostrar nada. Si muestra algo, haz commit de esos cambios antes de seguir:
+
+   ```bash
+   git status --short
+   ```
+
+   Crea una rama para este cambio:
+
+   ```bash
+   git switch -c chore/quitar-analisis
+   ```
+
+2. En tu clon de esta base, corre `git pull` en la rama `main`, para que esté al día. Después define `BASE` con la ruta de ese clon, salvo que ya lo hayas hecho en esta terminal:
+
+   ```bash
+   BASE="$HOME/ruta/a/claude-agentic-base"
+   ```
+
+3. Trae el script nuevo:
+
+   ```bash
+   git fetch "$BASE" main
+   git diff ddf08c5 FETCH_HEAD -- .claude/scripts/third-party-skills.py | git apply --3way
+   ```
+
+   Cambia solo el script, y conserva lo que hayas modificado en él. `ddf08c5` es la primera versión con catálogo, y sirve aunque hayas copiado una posterior. Si el mensaje dice `with conflicts`, tu cambio choca con el nuevo. En ese caso abre el script, deja una sola versión en cada parte marcada entre `<<<<<<<` y `>>>>>>>`, borra las marcas y sigue.
+
+4. Quita los análisis. El script consulta la base publicada, muestra los que va a borrar y pregunta:
+
+   ```bash
+   python3 .claude/scripts/third-party-skills.py refresh
+   ```
+
+   - Si uno "Es distinto al de la base" y es porque le anotaste algo, responde `n`, copia ese archivo fuera de tu proyecto, repite el comando y responde `s`.
+   - Si no, responde `s`. Los demás archivos de esa carpeta no se tocan.
+
+   Sin internet, o si tu base es privada, agrega `--from "$BASE"`. Dentro de Claude Code no puede preguntar y termina con código 3: revisa la lista, guarda lo que hayas anotado y repite con `--yes`.
+
+5. Revisa y guarda el cambio. Antes del commit, `git status` debe mostrar el script modificado y los análisis borrados, y también `catalog.json` si la base tenía uno más nuevo:
+
+   ```bash
+   git status --short
+   git add -A
+   git commit -m "chore: quitar los análisis copiados de la base"
+   ```
+
+Para comprobarlo, repite el comando del paso 4: debe decir que el catálogo ya está al día. Después integra la rama como siempre lo haces.
+
+### Antes de publicar un cambio en la base
+
+Solo para quien mantiene la base. Los proyectos comparan su catálogo con el que está en `main`: si ahí queda uno inválido, ninguno puede instalar ni actualizar. No hay integración continua, así que corre esto a mano:
+
+```bash
+python3 .claude/scripts/third-party-skills.py validate
+python3 -m unittest discover -s .claude/third-party-skills/tests
+```
+
+Las pruebas no usan la red y tardan unos 2 minutos. También fallan si una copia nueva se lleva los análisis, o si la base agrega más de 200 KB a un proyecto.
 
 ---
 
@@ -313,13 +396,18 @@ Tu copia usa v1 si la URL de `.mcp.json` contiene `/v1/`. [Atlassian anuncia](ht
 **Desde que cambies `.mcp.json` hasta que vuelvas a autorizar no tendrás acceso a Atlassian.** Haz la migración en una rama nueva y parte sin cambios pendientes.
 
 1. Si renombraste los agentes, devuelve a cada archivo su nombre original con `git mv`, sin hacer commit. El campo `name` no se toca.
-2. Trae los cambios de la base como una fusión, para conservar tus parámetros. `e980fed` es la última versión con v1. Corre esto desde la raíz de tu proyecto; `BASE` es tu copia local de esta base, actualizada:
+2. Trae los cambios de la base como una fusión, para conservar tus parámetros. `e980fed` es la última versión con v1. Corre esto desde la raíz de tu proyecto. `BASE` es la ruta de tu clon de esta base, con su rama `main` al día. Si no la definiste en esta terminal:
 
    ```bash
-   BASE=~/ruta/a/claude-agentic-base
+   BASE="$HOME/ruta/a/claude-agentic-base"
+   ```
 
+   `git status` solo debe mostrar los archivos que hayas renombrado en el paso anterior:
+
+   ```bash
+   git status --short
    git fetch "$BASE" main
-   git diff e980fed FETCH_HEAD -- .claude .mcp.json ':(exclude).claude/third-party-skills/tests' | git apply --3way
+   git diff e980fed FETCH_HEAD -- .claude .mcp.json ':(exclude).claude/third-party-skills/reviews' ':(exclude).claude/third-party-skills/tests' | git apply --3way
    ```
 
    Si hay conflictos, termina con código 1 y aplica el resto: es lo esperado. Si dice `does not exist in index`, no aplicó nada, porque falta un archivo con su nombre original.

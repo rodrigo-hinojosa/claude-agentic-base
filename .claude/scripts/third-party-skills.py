@@ -17,7 +17,7 @@ Uso, desde cualquier carpeta del proyecto:
     --yes                  aplica sin preguntar
     --include-duplicates   instala también las que ya tienes por otra vía
     --discard-changes      deja que update y remove borren cambios locales
-    --from <base>          refresh usa esa copia de la base: una carpeta o su dirección
+    --from <base>          install, update y refresh usan esa copia de la base: una carpeta o su dirección
 
 Para quien mantiene la base:
 
@@ -31,13 +31,14 @@ de los objetos de Git, sin checkout, y el script nunca ejecuta código de una sk
 Códigos de salida:
     0  hecho, o todo conforme
     1  hay algo que corregir; se lista uno por línea
-    2  no se pudo completar, y no quedó ningún cambio
+    2  no se pudo completar, y no quedó ningún cambio, salvo en lo que el mensaje nombre
     3  falta confirmar; se mostró el plan y no cambió nada
 """
 import argparse
 import collections
 import contextlib
 import datetime
+import fnmatch
 import functools
 import hashlib
 import json
@@ -72,7 +73,8 @@ NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 REPOSITORY = re.compile(r"https://github\.com/[A-Za-z0-9-]+/(?!\.{1,2}$)[A-Za-z0-9._-]+(?<!\.git)")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 FINGERPRINT = re.compile(r"[0-9a-f]{64}")
-REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
+# Con `..` o `/.`, que Git tampoco acepta, un enlace a la base llevaría a otro repositorio.
+REF = re.compile(r"(?!.*(\.\.|/\.))[A-Za-z0-9][A-Za-z0-9._/-]*")
 # Un comodín, un rango o `latest` dejarían que el programa cambie sin revisión.
 EXACT_VERSION = re.compile(r"[0-9]+(\.[0-9]+)+((-|\+|a|b|rc|\.dev|\.post)[0-9A-Za-z]+([.+-][0-9A-Za-z]+)*)?")
 # En npm y otros registros `1.2` es un rango: hacen falta tres números. En estos orígenes es una versión.
@@ -106,6 +108,13 @@ def in_claude(*parts):
 
 def in_state(*parts):
     return in_claude("third-party-skills", *parts)
+
+
+def is_base():
+    """La base se reconoce por sus pruebas: ninguna forma de copiarla las lleva a un proyecto."""
+    tests = in_state("tests")
+    # listdir y no glob: si no se puede leer, lo informa. Tomar la base por proyecto llevaría a borrar sus análisis.
+    return tests.is_dir() and any(fnmatch.fnmatchcase(name, "test_*.py") for name in os.listdir(tests))
 
 
 # --- Descarga -----------------------------------------------------------------
@@ -461,12 +470,16 @@ def read_catalog(content=None):
     return catalog
 
 
-def load_catalog():
-    """El catálogo ya comprobado: lo que sigue puede confiar en su forma."""
+def counted(problems):
+    return f"{len(problems)} incumplimiento{'' if len(problems) == 1 else 's'}"
+
+
+def load_catalog(reviews=True):
+    """El catálogo ya comprobado: lo que sigue puede confiar en su forma. Sin `reviews`, no mira los análisis."""
     catalog = read_catalog()
-    problems = list(check_catalog(catalog))
+    problems = list(check_catalog(catalog, stored_review if reviews else lambda file: None, reviews and is_base()))
     if problems:
-        raise Stop(f"El catálogo tiene {len(problems)} incumplimientos. Revísalos con validate.", 1)
+        raise Stop(f"El catálogo tiene {counted(problems)}. Revisa el detalle con validate.", 1)
     return catalog
 
 
@@ -572,7 +585,7 @@ def check_shape(value, shape, where):
         yield f"{where}: tiene caracteres de control, que podrían alterar lo que se ve en la terminal"
 
 
-def check_skill(skill, names, read):
+def check_skill(skill, names, read, required):
     """Reglas de una ficha que ya tiene la forma correcta."""
     name, versions = skill["name"], skill["versions"]
     for related in skill["related"]:
@@ -585,7 +598,7 @@ def check_skill(skill, names, read):
         if versions:
             yield f"{name}: está excluida y no puede tener versiones"
         if not problems:
-            yield from check_review(skill["excluded"]["review"], name, read)
+            yield from check_review(skill["excluded"]["review"], name, read, required)
         return
     if "excluded" in skill:
         yield f"{name}: trae excluded y no está excluida"
@@ -599,10 +612,10 @@ def check_skill(skill, names, read):
     for commit in repeated(version["commit"] for version in versions):
         yield f"{name}: el commit {commit[:7]} está repetido"
     for version in versions:
-        yield from check_version(skill, version, read)
+        yield from check_version(skill, version, read, required)
 
 
-def check_version(skill, version, read):
+def check_version(skill, version, read, required):
     name, commit = skill["name"], version["commit"]
     where = f"{name} {commit[:7]}"
     folder = (version["path"] or skill["repository"]).rsplit("/", 1)[-1]
@@ -626,21 +639,22 @@ def check_version(skill, version, read):
     if version["review"] != f"reviews/{name}-{commit[:7]}.md":
         yield f"{where}: review debe ser reviews/{name}-{commit[:7]}.md"
         return
-    yield from check_review(version["review"], name, read, version)
+    yield from check_review(version["review"], name, read, required, version)
 
 
 def stored_review(file):
     return read_text(in_state(file))
 
 
-def check_review(file, name, read, version=None):
+def check_review(file, name, read, required, version=None):
     """El análisis respalda exactamente esa versión, y sus hallazgos graves están aceptados."""
     if not re.fullmatch(rf"reviews/{re.escape(name)}-[0-9a-f]{{7}}\.md", file):
         yield f"{name}: {file} no es una ruta de análisis válida"
         return
     text = read(file)
     if text is None:
-        yield f"{file}: no existe"
+        if required:
+            yield f"{file}: no existe"
         return
     declared = re.findall(r"^- \*\*(Skill|Commit|Huella)\*\*: *(\S+) *$", text, re.M)
     expected = [("Skill", name)]
@@ -707,8 +721,11 @@ def settings_gaps(skill, version, settings):
             yield "skillOverrides", skill["name"], COMMAND_ONLY
 
 
-def check_catalog(catalog, read=stored_review):
-    """Todo incumplimiento. `read` entrega el texto de un análisis, o None si no existe."""
+def check_catalog(catalog, read=stored_review, required=True):
+    """Todo incumplimiento. `read` entrega el texto de un análisis, o None si no existe.
+
+    Solo un proyecto tolera que falten, porque se leen en la base. Uno que está se comprueba igual.
+    """
     yield from check_shape(catalog, CATALOG, "catalog.json")
     skills = catalog.get("skills")
     if not isinstance(skills, list):
@@ -723,7 +740,7 @@ def check_catalog(catalog, read=stored_review):
         yield from problems
         if problems:
             continue
-        yield from check_skill(skill, set(names), read)
+        yield from check_skill(skill, set(names), read, required)
 
 
 # --- Proyecto -----------------------------------------------------------------
@@ -804,18 +821,21 @@ def exclusive():
         yield
 
 
-def read_text(path):
-    """Texto tal cual, sin convertir saltos de línea. None si el archivo no existe."""
+def read_text(path, errors="strict"):
+    """Texto tal cual, sin convertir saltos de línea. None si el archivo no existe.
+
+    Con `surrogateescape` lee también uno dañado, y write_text lo escribe igual.
+    """
     if path.is_symlink():
         raise Stop(f"{path.relative_to(ROOT)} es un enlace. Reemplázalo por un archivo.", 1)
     content = read_bytes(path)
     try:
-        return None if content is None else content.decode("utf-8")
+        return None if content is None else content.decode("utf-8", errors)
     except UnicodeDecodeError:
         raise Stop(f"{path.relative_to(ROOT)} no está en UTF-8.", 1)
 
 
-def write_text(path, text):
+def write_text(path, text, mode=0o644):
     """Reemplaza un archivo de una vez. Sin texto, lo borra."""
     if text is None:
         with contextlib.suppress(FileNotFoundError):
@@ -823,8 +843,9 @@ def write_text(path, text):
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = in_state(".work", "text")
-    temporary.write_bytes(text.encode())
-    temporary.chmod(0o644)
+    temporary.unlink(missing_ok=True)  # el de una escritura que falló puede ser de solo lectura
+    temporary.write_bytes(text.encode("utf-8", "surrogateescape"))
+    temporary.chmod(mode)
     os.replace(temporary, path)
 
 
@@ -846,28 +867,93 @@ def ignore_text(text, names):
 class Changes:
     """Cambios en el disco que se deshacen, del último al primero, si algo falla."""
 
+    kept = False  # si algo de este comando ya quedó hecho: una interrupción posterior no lo deshace
+    told = False  # si ya se dijo que algo no volvió: una interrupción posterior no debe negarlo
+
     def __init__(self):
-        self.undo = []
+        self.undo, self.lost, self.stuck = [], [], set()
 
     def __enter__(self):
+        self.earlier, Changes.kept = Changes.kept, True
         return self
 
     def __exit__(self, kind, *_):
-        # Si deshacer también falla, la copia anterior queda en previous para la próxima ejecución.
-        for action in reversed(self.undo) if kind else ():
-            action()
+        if not kind:
+            return
+        interrupted = issubclass(kind, KeyboardInterrupt)
+        try:
+            self.restore()
+        except KeyboardInterrupt:  # llegó mientras deshacía. No llega otra: solo cuenta la primera señal
+            interrupted = True
+            self.restore()
+        Changes.kept = self.earlier
+        lost = ", ".join(dict.fromkeys(str(path.relative_to(ROOT)) for path in self.lost))
+        message = f"No se pudo dejar como estaba: {lost}" if lost else ""
+        if interrupted:
+            raise KeyboardInterrupt(message) from None
+        if message:
+            Changes.told = True
+            print(message)
 
-    def text(self, path, text):
-        before = read_text(path)
-        if text != before:
-            self.undo.append(lambda: write_text(path, before))
-            write_text(path, text)
+    def restore(self):
+        """Deshace lo pendiente. Si se corta, se puede repetir: cada paso sale de la lista cuando termina.
 
-    def move(self, source, target):
+        Que un archivo no se pueda reponer no impide reponer los demás. La carpeta o el registro de una skill sí
+        detiene lo que falta de ella y los archivos compartidos: sin su registro pasaría por propia, y ningún
+        comando la tocaría.
+        """
+        while self.undo:
+            path, changed, back, skill, chained = self.undo[-1]
+            if not (skill in self.stuck if skill else self.stuck):
+                with contextlib.suppress(OSError, Stop):
+                    back()
+            try:
+                pending = changed()
+            except (OSError, Stop):
+                pending = True
+            if pending:
+                self.lost.append(path)
+                self.stuck.update([skill] if chained else [])
+            self.undo.pop()
+
+    def text(self, path, text, skill=None):
+        before = read_text(path, "surrogateescape")
+        if text == before:
+            return
+        mode = 0o644 if before is None else stat.S_IMODE(path.stat().st_mode)
+
+        def changed():
+            return read_text(path, "surrogateescape") != before
+
         def back():
-            if os.path.lexists(target) and not os.path.lexists(source):
+            if changed():  # si no alcanzó a cambiar, no hay nada que reponer
+                write_text(path, before, mode)
+        self.undo.append((path, changed, back, skill, False))
+        write_text(path, text)
+
+    def swap(self, path, copy, text, skill):
+        """Como `text`, para uno que no se puede leer. `copy` es otro nombre del mismo archivo: es el que vuelve."""
+        os.link(path, copy, follow_symlinks=False)
+        before = path.lstat()
+
+        def changed():
+            return not (os.path.lexists(path) and os.path.samestat(path.lstat(), before))
+
+        def back():
+            if changed():
+                os.replace(copy, path)
+        self.undo.append((path, changed, back, skill, False))
+        write_text(path, text)
+
+    def move(self, source, target, skill, chained=True):
+        def changed():
+            return os.path.lexists(target) and not os.path.lexists(source)
+
+        def back():
+            if changed():
                 os.replace(target, source)
-        self.undo.append(back)
+        path = folder_of(source.name) if in_state(".work") in source.parents else source
+        self.undo.append((path, changed, back, skill, chained))
         os.replace(source, target)
 
 
@@ -878,6 +964,7 @@ def apply_changes(skills, before, selection, seen):
     cada carpeta al armar el plan: si cambiaron, no se tocan. Si algo falla, todo vuelve a como estaba.
     """
     ignore, chosen = in_claude("skills", ".gitignore"), in_state("selection.json")
+    reject_links(in_claude("skills"), in_state("installed"), in_state(".work", "previous"))  # pudo cambiar al preguntar
     if read_selection() != before:
         raise Stop("selection.json cambió mientras se preparaba el cambio. No se tocó: repite el comando.")
 
@@ -901,28 +988,35 @@ def apply_changes(skills, before, selection, seen):
             change.text(ignore, ignore_text(read_text(ignore), ignored() | set(skills)))
             for name, files in skills.items():
                 if files is not None:
+                    record, aside, text = record_of(name), old / f"{name}.manifest", manifest(digests(files))
                     try:
-                        read_text(record_of(name))
-                    except (Stop, OSError):  # no se puede leer: se aparta entero
-                        change.move(record_of(name), old / f"{name}.manifest")
-                    change.text(record_of(name), manifest(digests(files)))
+                        read_text(record)
+                    except (Stop, OSError):  # dañado, enorme, sin permiso, un enlace o una carpeta
+                        if record.is_dir():
+                            change.move(record, aside, name)
+                        else:
+                            change.swap(record, aside, text, name)
+                    change.text(record, text, name)
                 if os.path.lexists(folder_of(name)):
-                    change.move(folder_of(name), previous / name)
+                    # Si no vuelve, queda en previous y la repone la próxima ejecución, que exige su registro.
+                    change.move(folder_of(name), previous / name, name, chained=False)
                 if content_of(previous / name) != seen[name]:
                     raise Stop(f".claude/skills/{name} cambió mientras se preparaba el cambio. "
                                "No se tocó: repite el comando.")
                 if files is not None:
-                    change.move(new / name, folder_of(name))
+                    change.move(new / name, folder_of(name), name)
             content = {"schema": SCHEMA, "skills": dict(sorted(selection.items()))}
             change.text(chosen, json.dumps(content, indent=2) + "\n" if selection else None)
             # Lo que sale de previous ya no se repone: se borra con la carpeta temporal.
             for name, files in skills.items():
                 if os.path.lexists(previous / name):
-                    change.move(previous / name, old / name)
+                    change.move(previous / name, old / name, name)
             for record in sorted(in_state("installed").glob("*.manifest")):
                 # También si alguien borró la carpeta: una propia que la reemplace no debe pasar por instalada.
-                if NAME.fullmatch(record.stem) and not os.path.lexists(folder_of(record.stem)):
-                    change.move(record, old / record.name)
+                # Si su copia quedó en previous, la próxima ejecución la repone y necesita el registro.
+                if NAME.fullmatch(record.stem) and not any(
+                        os.path.lexists(place) for place in (folder_of(record.stem), previous / record.stem)):
+                    change.move(record, old / record.name, record.stem, chained=record.stem in skills)
             change.text(ignore, ignore_text(read_text(ignore), ignored()))
         with contextlib.suppress(OSError):
             previous.rmdir()
@@ -1019,7 +1113,13 @@ def requirement(entry):
     return f"{entry['name']}: " + ("encontrado, sin revisar su versión" if found else "no se encontró en esta máquina")
 
 
-def about_version(version):
+def base_link(catalog, file, kind="blob"):
+    """Dirección en la base de un archivo del catálogo, para leerlo en un navegador."""
+    source = catalog["source"]
+    return f"{source['repository']}/{kind}/{source['ref']}/.claude/third-party-skills/{file}"
+
+
+def about_version(catalog, version):
     """Lo que la persona debe saber de una versión antes de instalarla: {título: valor o lista}."""
     license = version["license"]
     return {
@@ -1035,7 +1135,7 @@ def about_version(version):
         "Exige en settings.json": [f"{key}={value}" for key, value in version["settings"].items()],
         "Riesgos graves que la base aceptó":
             [f"{risk['finding']}: {risk['reason']}" for risk in version["accepted_risks"]],
-        "Análisis": f".claude/third-party-skills/{version['review']}",
+        "Análisis": base_link(catalog, version["review"]),
     }
 
 
@@ -1049,8 +1149,8 @@ def about_skill(skill):
     }
 
 
-def card(skill, version):
-    for title, value in {**about_skill(skill), **about_version(version)}.items():
+def card(catalog, skill, version):
+    for title, value in {**about_skill(skill), **about_version(catalog, version)}.items():
         if isinstance(value, str):
             yield f"{title}: {value}"
         elif value:
@@ -1093,7 +1193,8 @@ def list_skills(options):
 
 
 def show(options):
-    skill = by_name(load_catalog()).get(options.skill)
+    catalog = load_catalog()
+    skill = by_name(catalog).get(options.skill)
     if not skill:
         raise Stop(f"{options.skill} no está en el catálogo. Los nombres se ven con list.", 1)
     print(f"{skill['name']}: {skill['purpose']}")
@@ -1101,19 +1202,20 @@ def show(options):
         excluded = skill["excluded"]
         print(f"Repositorio: {skill['repository']}")
         print(f"Estado: excluida el {show_date(excluded['date'])}. {excluded['reason']}")
-        print(f"Análisis: .claude/third-party-skills/{excluded['review']}")
+        print(f"Análisis: {base_link(catalog, excluded['review'])}")
         return 0
     for index, version in enumerate(skill["versions"]):
         state = status(version)
         if index:
-            print(f"Otra versión: {version['label']}, {version['commit']}, {state}")
+            print(f"Otra versión: {version['label']}, {version['commit']}, {state}\n"
+                  f"  Análisis: {base_link(catalog, version['review'])}")
             continue
         print(f"Versión: {version['label']}, {state}")
         print(f"Commit: {version['commit']}")
         print(f"Carpeta: {version['path'] or 'raíz del repositorio'}")
         print(f"Huella: {version['fingerprint']}")
         print(f"Aprobada: {show_date(version['approved'])}")
-        print("\n".join(card(skill, version)))
+        print("\n".join(card(catalog, skill, version)))
     return 0
 
 
@@ -1231,10 +1333,20 @@ def install(options):
             print(f"Se omite en esta máquina: {', '.join(sorted(omitted))}. "
                   "Para instalar igual, agrega --include-duplicates.")
 
-        chosen = {*selection, *(skill["name"] for skill, *_ in plan)}
-        plan = [item for item in plan if item[0]["name"] not in omitted or item[0]["name"] not in selection]
+        plan, gone = [item for item in plan if item[0]["name"] not in omitted or item[0]["name"] not in selection], {}
+        if any(not ready and skill["name"] not in omitted for skill, _, _, ready in plan):
+            gone, offered = compare_with_base(catalog, selection, options.source), []
+            for item in plan:
+                name, reason = item[0]["name"], gone.get((item[0]["name"], item[1]["commit"]))
+                if reason:
+                    print(f"{name}: no se instala. {reason}")
+                    codes.append(1)
+                else:
+                    offered.append(item)
+            plan = offered
         if not plan:
             return worst(codes)
+        chosen = {*selection, *(skill["name"] for skill, *_ in plan)}
         for skill, version, found, ready in plan:
             name = skill["name"]
             if name in omitted or ready:
@@ -1243,10 +1355,17 @@ def install(options):
             print(f"\n{name} {version['label']}: {sentence(skill['purpose'])}{newer_notice(skill, version)}")
             if found:
                 print(f"  Reemplaza a {found['label']}, que está intacta.")
-            print("\n".join(f"  {line}" for line in card(skill, version)))
-            missing = [related for related in skill["related"] if related not in chosen]
-            if missing:
-                print(f"  Falta en tu selección: {', '.join(missing)}. Para sumarla: install {' '.join(missing)}")
+            print("\n".join(f"  {line}" for line in card(catalog, skill, version)))
+            missing, offer = [related for related in skill["related"] if related not in chosen], []
+            for related in missing:
+                with contextlib.suppress(Stop):
+                    if (related, version_to_install(skills[related], None)["commit"]) not in gone:
+                        offer.append(related)
+            if offer:
+                print(f"  Falta en tu selección: {', '.join(offer)}. Para sumarla: install {' '.join(offer)}")
+            if len(offer) < len(missing):
+                print(f"  Falta en tu selección: {', '.join(name for name in missing if name not in offer)}. "
+                      "Hoy no se puede instalar: está retirada o excluida.")
         if not confirmed(options):
             return worst([*codes, 3])
 
@@ -1418,6 +1537,19 @@ def update(options):
             except Stop as stop:
                 print(stop)
                 codes.append(stop.code)
+        if plan:
+            gone, offered = compare_with_base(catalog, selection, options.source), []
+            for steps in plan:
+                lost = {skill["name"]: gone[skill["name"], target["commit"]] for skill, target, *_ in steps
+                        if (skill["name"], target["commit"]) in gone}
+                if not lost:
+                    offered.append(steps)
+                    continue
+                codes.append(1)
+                for name in (skill["name"] for skill, *_ in steps):
+                    print(f"{name}: no se actualiza" + (f". {lost[name]}" if name in lost else
+                          f", porque comparte una variable con {', '.join(lost)}."))
+            plan = offered
         if not plan:
             return worst(codes)
 
@@ -1435,7 +1567,7 @@ def update(options):
                     print("  No está instalada en esta máquina: solo cambia la selección.")
                 elif not replace:
                     print("  Su contenido no cambia: solo se actualiza la selección.")
-                for line in differences(about_version(before), about_version(target)):
+                for line in differences(about_version(catalog, before), about_version(catalog, target)):
                     print(f"  {line}")
         if not confirmed(options):
             return worst([*codes, 3])
@@ -1504,7 +1636,7 @@ def read_base(source):
     """Función que lee un archivo del catálogo de otra copia de la base, o None si falta, y de dónde salió."""
     inside = ".claude/third-party-skills"
     if source and not REPOSITORY.fullmatch(source):
-        folder = Path(source).expanduser() / inside
+        folder = Path(os.path.expanduser(source)) / inside
         if "://" in source or not (folder / "catalog.json").is_file():
             raise Stop(f"{source} no es una copia de la base: debe ser una carpeta con {inside}/catalog.json, "
                        "o una dirección https://github.com/<dueño>/<repo>.")
@@ -1533,8 +1665,9 @@ def catalog_differences(old, new, selection):
         return " Está en tu selección." if name in selection and commit in (None, selection[name]) else ""
 
     def version_facts(version):
-        return {**about_version(version), "Nombre de la versión": version["label"], "Carpeta": version["path"] or "raíz",
-                "Huella": version["fingerprint"], "Aprobada": show_date(version["approved"])}
+        return {**about_version(new, version), "Nombre de la versión": version["label"],
+                "Carpeta": version["path"] or "raíz", "Huella": version["fingerprint"],
+                "Aprobada": show_date(version["approved"])}
 
     if old["source"] != new["source"]:
         yield "Dirección de la base: " + " → ".join("{repository}, {ref}".format(**each["source"]) for each in (old, new))
@@ -1559,7 +1692,8 @@ def catalog_differences(old, new, selection):
                 lines.append(f"{label}: versión nueva, {sentence(status(version))}")
                 reference = current_version(before[name])
                 if version is current and reference:
-                    lines += [f"  {line}" for line in differences(about_version(reference), about_version(version))]
+                    lines += [f"  {line}" for line in differences(about_version(new, reference),
+                                                                  about_version(new, version))]
                 continue
             if status(version) != status(known):
                 lines.append(f"{label}: {status(known)} → {sentence(status(version))}{chosen(name, version['commit'])}")
@@ -1579,64 +1713,134 @@ def cited_reviews(catalog):
             for entry in ([skill["excluded"]] if skill["status"] == "excluded" else skill["versions"])}
 
 
+def receive_base(source, outcome):
+    """(catálogo, su contenido, lector de análisis, origen) de otra copia de la base, ya comprobada."""
+    read, origin = read_base(source)
+    content = read("catalog.json")
+    if content is None:
+        raise Stop(f"{origin} no tiene .claude/third-party-skills/catalog.json.")
+    catalog = read_catalog(content)
+
+    @functools.lru_cache(None)
+    def received(file):
+        content = read(file)
+        try:
+            return None if content is None else content.decode("utf-8")
+        except UnicodeDecodeError:
+            raise Stop(f"{file} de la base no está en UTF-8.", 1)
+
+    problems = list(check_catalog(catalog, received))
+    if problems:
+        raise Stop(f"El catálogo de la base no es válido. {outcome}:\n" + "\n".join(map(shown, problems)), 1)
+    return catalog, content, received, origin
+
+
+def compare_with_base(catalog, selection, source):
+    """{(skill, commit): motivo} de lo que la base ya no ofrece. Se detiene si una ficha no coincide.
+
+    Un proyecto no tiene los análisis: sin esto, nada delataría una ficha alterada. Se compara cada
+    versión, y no solo las pedidas. Que la base tenga otras versiones o textos no es una diferencia.
+    """
+    if is_base() and not source:
+        print("Catálogo comparado con la base: esta copia")
+        return {}
+    outcome = "No se instaló nada"
+    try:
+        base, _, received, origin = receive_base(source, outcome)
+    except (Stop, OSError) as error:
+        message = str(error) if outcome in str(error) else f"{sentence(str(error))} {outcome}."
+        raise Stop(message + ("" if source else "\nPara comparar con otra copia de la base, como tu clon, "
+                                                "agrega --from <carpeta>."), getattr(error, "code", 2))
+    gone, problems, skills = {}, [], by_name(base)
+    for skill in catalog["skills"]:
+        name, chosen = skill["name"], skill["name"] in selection
+        known = skills.get(name)
+        for version in skill["versions"]:
+            commit = version["commit"]
+            if known and known["status"] == "excluded":
+                gone[name, commit] = (
+                    f"La base la excluyó el {show_date(known['excluded']['date'])}. "
+                    f"{sentence(known['excluded']['reason'])} Trae el catálogo con refresh"
+                    f"{' y quítala con remove' if chosen else ''}.")
+                continue
+            approved = find_version(known, commit) if known else None
+            if not approved:
+                problems.append(f"{name} {commit[:7]}: la base no tiene esa versión")
+                continue
+            if approved["status"] == "retired":
+                gone[name, commit] = (
+                    f"La base retiró la versión {approved['label']} el {show_date(approved['retired']['date'])}. "
+                    f"{sentence(approved['retired']['reason'])} Trae el catálogo con refresh y "
+                    f"{'cámbiala con update' if chosen else 'repite el comando'}.")
+            # Con el estado que tiene en la base: un retiro suele traer un hallazgo grave que nadie aceptó.
+            problems += check_review(version["review"], name, received, True, {**version, "status": approved["status"]})
+    if problems:
+        raise Stop(f"El catálogo de este proyecto no coincide con la base, {origin}. {outcome}:\n"
+                   + "\n".join(map(shown, problems))
+                   + f"\nTráelo de nuevo con refresh{' y el mismo --from' if source else ''}.", 1)
+    print(f"Catálogo comparado con la base: {origin}")
+    return gone
+
+
 def refresh(options):
     with exclusive():
         reject_links(in_state("reviews"))
-        read, origin = read_base(options.source)
-        content = read("catalog.json")
-        if content is None:
-            raise Stop(f"{origin} no tiene .claude/third-party-skills/catalog.json.")
-        new = read_catalog(content)
-
-        @functools.lru_cache(None)
-        def received(file):
-            content = read(file)
-            try:
-                return None if content is None else content.decode("utf-8")
-            except UnicodeDecodeError:
-                raise Stop(f"{file} de la base no está en UTF-8.", 1)
-
-        problems = list(check_catalog(new, received))
-        if problems:
-            raise Stop("El catálogo de la base no es válido. No se cambió nada:\n" + "\n".join(map(shown, problems)), 1)
+        new, content, received, origin = receive_base(options.source, "No se cambió nada")
+        base, cited = is_base(), cited_reviews(new)
         try:
-            old = load_catalog()
+            old = load_catalog(reviews=base)  # en un proyecto se van a borrar: uno que no calza no impide comparar
         except Stop as stop:
             old = None
             broken = stop
-        texts = {file: received(file) for file in sorted(cited_reviews(new))}
-        dropped = sorted(cited_reviews(old) - set(texts)) if old else []
-        stored = {file: read_text(in_state(file)) for file in (*texts, *dropped, "catalog.json")}
+        # La base guarda los que trae y no borra ninguno: hay proyectos que siguen en versiones anteriores.
+        texts = {file: received(file) for file in sorted(cited)} if base else {}
+        # Un proyecto los lee en la base: no guarda ninguno y borra los que copió.
+        copies = [] if base else sorted(cited | (cited_reviews(old) if old else set()))
+
+        def current(file):
+            return read_text(in_state(file), "surrogateescape")  # uno dañado también se reemplaza o se borra
+
+        copies = {file: text for file in copies for text in [current(file)] if text is not None}
+        stored = {**{file: current(file) for file in (*texts, "catalog.json")}, **copies}
         rewritten = [file for file in texts if stored[file] not in (None, texts[file])]
-        if old == new and all(stored[file] == text for file, text in texts.items()):
+        if old == new and not copies and all(stored[file] == text for file, text in texts.items()):
             print(f"El catálogo ya está al día. Fecha: {show_date(new['updated'])}. Base: {origin}")
             return 0
 
         print(f"Base: {origin}")
-        if old:
+        if old == new:
+            print(f"El catálogo no cambia. Fecha: {show_date(new['updated'])}")
+        elif old:
             print(f"Catálogo del {show_date(old['updated'])} → {show_date(new['updated'])}")
             if new["updated"] < old["updated"]:
                 print("Aviso: el de la base es más antiguo que el de este proyecto.")
             lines = list(catalog_differences(old, new, read_selection()))
-            if old != new and not lines:
-                lines = ["Cambian datos menores del catálogo, fuera de las fichas."]
-            print("\n".join(lines))
+            print("\n".join(lines or ["Cambian datos menores del catálogo, fuera de las fichas."]))
         else:
             print(f"El catálogo de este proyecto no se puede comparar y se reemplaza completo. {broken}")
         if rewritten:
             print(f"Análisis reescritos: {', '.join(rewritten)}")
+        if copies:
+            print("Análisis que se borrarán de .claude/third-party-skills, porque se leen en la base:")
+        for file, text in copies.items():
+            print(f"  - {file}" + (". La base ya no lo cita" if file not in cited else
+                                   "" if text == received(file) else ". Es distinto al de la base"))
         if not confirmed(options):
             return 3
-        if any(read_text(in_state(file)) != text for file, text in stored.items()):
+        reject_links(in_state("reviews"))  # de nuevo: pudo cambiar mientras preguntaba
+        if any(current(file) != text for file, text in stored.items()):
             raise Stop("El catálogo o un análisis cambió mientras se preparaba el cambio. No se tocó: repite el comando.")
 
         with Changes() as change:
-            for file, text in texts.items():  # el catálogo va después: nunca cita un análisis que falte
+            # El catálogo va al final: en la base nunca cita uno que falte, y en un proyecto calza con los que queden.
+            for file, text in (*texts.items(), *((file, None) for file in copies)):
                 change.text(in_state(file), text)
-            change.text(in_state("catalog.json"), content.decode("utf-8"))
-            for file in dropped:
-                change.text(in_state(file), None)
-        print("\nCatálogo actualizado. La selección y las skills instaladas no cambiaron. Revísalas con verify.")
+            if old != new:
+                change.text(in_state("catalog.json"), content.decode("utf-8"))
+        print("\n" + " ".join((
+            *(["Catálogo actualizado."] if old != new else []),
+            *([f"Se borraron {len(copies)} análisis."] if copies else []),
+            "La selección y las skills instaladas no cambiaron. Revísalas con verify.")))
         return 0
 
 
@@ -1650,9 +1854,17 @@ def checked(pattern, message):
     return convert
 
 
+def add_source(command, help):
+    command.add_argument("--from", dest="source", metavar="BASE", help=help,
+                         type=checked(re.compile(r"(?s).+"), "está vacío: indica una carpeta o una dirección"))
+
+
 def check_output(folder):
     """Claude Code podría cargar lo que quede en el proyecto o en su configuración sin revisar."""
-    folder = Path(folder).expanduser().resolve()
+    folder = os.path.expanduser(folder)
+    if folder.startswith("~"):
+        raise Stop(f"--output nombra a un usuario que no existe: {shown(folder)}. Si es una carpeta, escribe ./ antes.")
+    folder = Path(folder).resolve()
     # samefile y no el texto: macOS abre la misma carpeta escrita con otras mayúsculas.
     inside = any(parent.exists() and parent.samefile(ROOT) for parent in (folder, *folder.parents))
     if inside or any(part.casefold().startswith(".claude") for part in folder.parts):
@@ -1711,8 +1923,15 @@ def measure(options):
 
 
 def validate(options):
-    catalog = read_catalog()
-    problems = list(check_catalog(catalog))
+    catalog, base, absent = read_catalog(), is_base(), set()
+
+    def read(file):
+        text = stored_review(file)
+        if text is None:
+            absent.add(file)
+        return text
+
+    problems = list(check_catalog(catalog, read, required=base))
     if not problems:
         settings = load_settings()
         problems = [f"settings.json: {section}.{key} debe ser {value!r}, por {skill['name']}"
@@ -1720,7 +1939,15 @@ def validate(options):
                     for section, key, value in settings_gaps(skill, current_version(skill), settings)]
     for problem in problems:
         print(shown(problem))
-    print(f"No conforme: {len(problems)} incumplimientos" if problems
+    if base:
+        print("Esta copia es la base: se exige un análisis por versión y por skill excluida.")
+    else:
+        print("Esta copia es un proyecto: los análisis se leen en la base.")
+        if absent:
+            known = not list(check_shape(catalog.get("source"), CATALOG["source"], "source"))
+            place = f", en {base_link(catalog, 'reviews', 'tree')}" if known else ""
+            print(f"Sin comprobar: {len(absent)} análisis{place}")
+    print(f"No conforme: {counted(problems)}" if problems
           else f"Conforme: {len(catalog['skills'])} skills")
     return 1 if problems else 0
 
@@ -1743,6 +1970,7 @@ def build_parser():
     command.add_argument("--all", action="store_true", help="todas las disponibles")
     command.add_argument("--include-duplicates", action="store_true",
                          help="instala también las que ya tienes por otra vía")
+    add_source(command, "compara el catálogo con esa copia de la base: carpeta o dirección")
     command.add_argument("--yes", action="store_true", help="aplica sin preguntar")
     command.set_defaults(run=install)
 
@@ -1752,6 +1980,7 @@ def build_parser():
     command = commands.add_parser("update", allow_abbrev=False, help="lleva las elegidas a la versión vigente")
     command.add_argument("skills", nargs="*", metavar="skill")
     command.add_argument("--discard-changes", action="store_true", help="permite perder cambios locales")
+    add_source(command, "compara el catálogo con esa copia de la base: carpeta o dirección")
     command.add_argument("--yes", action="store_true", help="aplica sin preguntar")
     command.set_defaults(run=update)
 
@@ -1763,7 +1992,7 @@ def build_parser():
     command.set_defaults(run=remove)
 
     command = commands.add_parser("refresh", allow_abbrev=False, help="trae el catálogo vigente de la base")
-    command.add_argument("--from", dest="source", metavar="BASE", help="otra copia de la base: carpeta o dirección")
+    add_source(command, "otra copia de la base: carpeta o dirección")
     command.add_argument("--yes", action="store_true", help="aplica sin preguntar")
     command.set_defaults(run=refresh)
 
@@ -1774,7 +2003,8 @@ def build_parser():
     command.add_argument("commit", type=checked(COMMIT, "debe ser un commit de 40 caracteres"))
     command.add_argument("--path", default="", metavar="CARPETA", help="carpeta de la skill en el repositorio")
     command.add_argument("--license", metavar="ARCHIVO", help="licencia de la raíz, si la carpeta no la trae")
-    command.add_argument("--output", metavar="CARPETA", help="deja el contenido en una carpeta vacía")
+    command.add_argument("--output", metavar="CARPETA", help="deja el contenido en una carpeta vacía",
+                         type=checked(re.compile(r"(?s).+"), "está vacío: indica una carpeta"))
     command.set_defaults(run=measure)
 
     command = commands.add_parser("validate", allow_abbrev=False,
@@ -1788,13 +2018,17 @@ def main(arguments=None):
     options = parser.parse_args(arguments)
     if getattr(options, "all", False) and options.skills:
         parser.error("--all no se combina con nombres de skills")
+    Changes.kept = Changes.told = False
     try:
         return options.run(options)
     except Stop as stop:
         print(stop)
         return stop.code
-    except KeyboardInterrupt:
-        print("Interrumpido. Lo que estaba a medias quedó como antes.")
+    except KeyboardInterrupt as stop:
+        undone = "" if Changes.told else "Lo que estaba a medias quedó como antes."
+        print(f"Interrumpido. {str(stop) or undone}".rstrip())
+        if Changes.kept:
+            print("Lo que ya había terminado sigue hecho. Si falta algo, repite el comando.")
     except OSError as error:
         print(f"No se pudo completar: {error}")
     return 2

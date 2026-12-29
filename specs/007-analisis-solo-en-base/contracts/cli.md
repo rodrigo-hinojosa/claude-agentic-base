@@ -20,7 +20,7 @@ Este contrato solo dice qué cambia. Lo demás sigue como en [cli.md de la featu
 | --- | --- | --- |
 | `--from <carpeta o dirección>` | `install`, `update` | Compara con esa copia de la base. Vale para ese comando y no se guarda |
 
-Acepta lo mismo que en `refresh`. Nunca usa credenciales.
+Acepta lo mismo que en `refresh`. Nunca usa credenciales. Vacía se rechaza en los tres comandos, con código 2.
 
 ## 3. `validate`
 
@@ -57,7 +57,7 @@ En todos esos casos, salvo las demás skills de una retirada, no cambia ningún 
 3. Lista los análisis que se borrarán: los que existen y cita el catálogo del proyecto o el de la base. Señala los distintos al de la base y los que ella ya no cita.
 4. Si no hay cambios ni análisis que borrar, termina con código 0 sin preguntar.
 5. Pide confirmación. Sin ella no cambia nada, código 3.
-6. Reemplaza el catálogo y borra esos archivos. Si algo falla o se interrumpe, todo vuelve a como estaba. Si un archivo cambió mientras preguntaba, no toca nada.
+6. Reemplaza el catálogo y borra esos archivos. Si algo falla o se interrumpe, todo vuelve a como estaba, con sus permisos. Si un archivo no se puede reponer, los demás vuelven igual y el mensaje lo nombra. Si un archivo cambió mientras preguntaba, no toca nada.
 
 Si el catálogo del proyecto está roto, solo cuentan los análisis que cita el de la base.
 

@@ -72,7 +72,8 @@ NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 REPOSITORY = re.compile(r"https://github\.com/[A-Za-z0-9-]+/(?!\.{1,2}$)[A-Za-z0-9._-]+(?<!\.git)")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 FINGERPRINT = re.compile(r"[0-9a-f]{64}")
-REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
+# Con `..` o `/.`, que Git tampoco acepta, un enlace a la base llevaría a otro repositorio.
+REF = re.compile(r"(?!.*(\.\.|/\.))[A-Za-z0-9][A-Za-z0-9._/-]*")
 # Un comodín, un rango o `latest` dejarían que el programa cambie sin revisión.
 EXACT_VERSION = re.compile(r"[0-9]+(\.[0-9]+)+((-|\+|a|b|rc|\.dev|\.post)[0-9A-Za-z]+([.+-][0-9A-Za-z]+)*)?")
 # En npm y otros registros `1.2` es un rango: hacen falta tres números. En estos orígenes es una versión.
@@ -110,7 +111,7 @@ def in_state(*parts):
 
 def is_base():
     """La base se reconoce por sus pruebas: ninguna forma de copiarla las lleva a un proyecto."""
-    return in_state("tests").is_dir()
+    return any(in_state("tests").glob("test_*.py"))
 
 
 # --- Descarga -----------------------------------------------------------------
@@ -813,18 +814,21 @@ def exclusive():
         yield
 
 
-def read_text(path):
-    """Texto tal cual, sin convertir saltos de línea. None si el archivo no existe."""
+def read_text(path, errors="strict"):
+    """Texto tal cual, sin convertir saltos de línea. None si el archivo no existe.
+
+    Con `surrogateescape` lee también uno dañado, y write_text lo escribe igual.
+    """
     if path.is_symlink():
         raise Stop(f"{path.relative_to(ROOT)} es un enlace. Reemplázalo por un archivo.", 1)
     content = read_bytes(path)
     try:
-        return None if content is None else content.decode("utf-8")
+        return None if content is None else content.decode("utf-8", errors)
     except UnicodeDecodeError:
         raise Stop(f"{path.relative_to(ROOT)} no está en UTF-8.", 1)
 
 
-def write_text(path, text):
+def write_text(path, text, mode=0o644):
     """Reemplaza un archivo de una vez. Sin texto, lo borra."""
     if text is None:
         with contextlib.suppress(FileNotFoundError):
@@ -832,8 +836,8 @@ def write_text(path, text):
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = in_state(".work", "text")
-    temporary.write_bytes(text.encode())
-    temporary.chmod(0o644)
+    temporary.write_bytes(text.encode("utf-8", "surrogateescape"))
+    temporary.chmod(mode)
     os.replace(temporary, path)
 
 
@@ -862,21 +866,34 @@ class Changes:
         return self
 
     def __exit__(self, kind, *_):
-        # Si deshacer también falla, la copia anterior queda en previous para la próxima ejecución.
-        for action in reversed(self.undo) if kind else ():
-            action()
+        # Que uno no se pueda reponer no impide reponer los demás. Una skill anterior que no vuelva a su lugar
+        # queda en previous para la próxima ejecución.
+        lost = []
+        for path, action in reversed(self.undo) if kind else ():
+            try:
+                action()
+            except (OSError, Stop):
+                lost.append(str(path.relative_to(ROOT)))
+        if lost:
+            print(f"No se pudo dejar como estaba: {', '.join(lost)}")
 
     def text(self, path, text):
-        before = read_text(path)
-        if text != before:
-            self.undo.append(lambda: write_text(path, before))
-            write_text(path, text)
+        before = read_text(path, "surrogateescape")
+        if text == before:
+            return
+        mode = 0o644 if before is None else stat.S_IMODE(path.stat().st_mode)
+
+        def back():
+            if read_text(path, "surrogateescape") != before:  # si no alcanzó a cambiar, no hay nada que reponer
+                write_text(path, before, mode)
+        self.undo.append((path, back))
+        write_text(path, text)
 
     def move(self, source, target):
         def back():
             if os.path.lexists(target) and not os.path.lexists(source):
                 os.replace(target, source)
-        self.undo.append(back)
+        self.undo.append((source, back))
         os.replace(source, target)
 
 
@@ -1248,7 +1265,6 @@ def install(options):
             print(f"Se omite en esta máquina: {', '.join(sorted(omitted))}. "
                   "Para instalar igual, agrega --include-duplicates.")
 
-        chosen = {*selection, *(skill["name"] for skill, *_ in plan)}
         plan = [item for item in plan if item[0]["name"] not in omitted or item[0]["name"] not in selection]
         if any(not ready and skill["name"] not in omitted for skill, _, _, ready in plan):
             gone, offered = compare_with_base(catalog, selection, options.source), []
@@ -1262,6 +1278,7 @@ def install(options):
             plan = offered
         if not plan:
             return worst(codes)
+        chosen = {*selection, *(skill["name"] for skill, *_ in plan)}
         for skill, version, found, ready in plan:
             name = skill["name"]
             if name in omitted or ready:
@@ -1544,7 +1561,7 @@ def read_base(source):
     """Función que lee un archivo del catálogo de otra copia de la base, o None si falta, y de dónde salió."""
     inside = ".claude/third-party-skills"
     if source and not REPOSITORY.fullmatch(source):
-        folder = Path(source).expanduser() / inside
+        folder = Path(os.path.expanduser(source)) / inside
         if "://" in source or not (folder / "catalog.json").is_file():
             raise Stop(f"{source} no es una copia de la base: debe ser una carpeta con {inside}/catalog.json, "
                        "o una dirección https://github.com/<dueño>/<repo>.")
@@ -1655,10 +1672,10 @@ def compare_with_base(catalog, selection, source):
     outcome = "No se instaló nada"
     try:
         base, _, received, origin = receive_base(source, outcome)
-    except Stop as stop:
-        message = str(stop) if outcome in str(stop) else f"{stop} {outcome}."
+    except (Stop, OSError) as error:
+        message = str(error) if outcome in str(error) else f"{sentence(str(error))} {outcome}."
         raise Stop(message + ("" if source else "\nPara comparar con otra copia de la base, como tu clon, "
-                                                "agrega --from <carpeta>."), stop.code)
+                                                "agrega --from <carpeta>."), getattr(error, "code", 2))
     gone, problems, skills = {}, [], by_name(base)
     for skill in catalog["skills"]:
         name, chosen = skill["name"], skill["name"] in selection
@@ -1703,10 +1720,13 @@ def refresh(options):
         # La base guarda los que trae y no borra ninguno: hay proyectos que siguen en versiones anteriores.
         texts = {file: received(file) for file in sorted(cited)} if base else {}
         # Un proyecto los lee en la base: no guarda ninguno y borra los que copió.
-        copies = {} if base else {file: read_text(in_state(file))
-                                  for file in sorted(cited | (cited_reviews(old) if old else set()))}
-        copies = {file: text for file, text in copies.items() if text is not None}
-        stored = {**{file: read_text(in_state(file)) for file in (*texts, "catalog.json")}, **copies}
+        copies = [] if base else sorted(cited | (cited_reviews(old) if old else set()))
+
+        def current(file):
+            return read_text(in_state(file), "surrogateescape")  # uno dañado también se reemplaza o se borra
+
+        copies = {file: text for file in copies for text in [current(file)] if text is not None}
+        stored = {**{file: current(file) for file in (*texts, "catalog.json")}, **copies}
         rewritten = [file for file in texts if stored[file] not in (None, texts[file])]
         if old == new and not copies and all(stored[file] == text for file, text in texts.items()):
             print(f"El catálogo ya está al día. Fecha: {show_date(new['updated'])}. Base: {origin}")
@@ -1732,7 +1752,8 @@ def refresh(options):
                                    "" if text == received(file) else ". Es distinto al de la base"))
         if not confirmed(options):
             return 3
-        if any(read_text(in_state(file)) != text for file, text in stored.items()):
+        reject_links(in_state("reviews"))  # de nuevo: pudo cambiar mientras preguntaba
+        if any(current(file) != text for file, text in stored.items()):
             raise Stop("El catálogo o un análisis cambió mientras se preparaba el cambio. No se tocó: repite el comando.")
 
         with Changes() as change:
@@ -1756,6 +1777,11 @@ def checked(pattern, message):
             raise argparse.ArgumentTypeError(message)
         return value
     return convert
+
+
+def add_source(command, help):
+    command.add_argument("--from", dest="source", metavar="BASE", help=help,
+                         type=checked(re.compile(r"(?s).+"), "está vacío: indica una carpeta o una dirección"))
 
 
 def check_output(folder):
@@ -1866,8 +1892,7 @@ def build_parser():
     command.add_argument("--all", action="store_true", help="todas las disponibles")
     command.add_argument("--include-duplicates", action="store_true",
                          help="instala también las que ya tienes por otra vía")
-    command.add_argument("--from", dest="source", metavar="BASE",
-                         help="compara el catálogo con esa copia de la base: carpeta o dirección")
+    add_source(command, "compara el catálogo con esa copia de la base: carpeta o dirección")
     command.add_argument("--yes", action="store_true", help="aplica sin preguntar")
     command.set_defaults(run=install)
 
@@ -1877,8 +1902,7 @@ def build_parser():
     command = commands.add_parser("update", allow_abbrev=False, help="lleva las elegidas a la versión vigente")
     command.add_argument("skills", nargs="*", metavar="skill")
     command.add_argument("--discard-changes", action="store_true", help="permite perder cambios locales")
-    command.add_argument("--from", dest="source", metavar="BASE",
-                         help="compara el catálogo con esa copia de la base: carpeta o dirección")
+    add_source(command, "compara el catálogo con esa copia de la base: carpeta o dirección")
     command.add_argument("--yes", action="store_true", help="aplica sin preguntar")
     command.set_defaults(run=update)
 
@@ -1890,7 +1914,7 @@ def build_parser():
     command.set_defaults(run=remove)
 
     command = commands.add_parser("refresh", allow_abbrev=False, help="trae el catálogo vigente de la base")
-    command.add_argument("--from", dest="source", metavar="BASE", help="otra copia de la base: carpeta o dirección")
+    add_source(command, "otra copia de la base: carpeta o dirección")
     command.add_argument("--yes", action="store_true", help="aplica sin preguntar")
     command.set_defaults(run=refresh)
 

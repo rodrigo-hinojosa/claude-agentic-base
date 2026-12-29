@@ -227,7 +227,7 @@ Para actualizar: `refresh`, que muestra en su plan qué cambia, luego `update` y
 | --- | --- |
 | 0 | Hecho, o todo conforme |
 | 1 | Hay algo que corregir; lo indica |
-| 2 | No se pudo completar, por ejemplo sin red, o el comando está mal escrito. No quedó ningún cambio |
+| 2 | No se pudo completar, por ejemplo sin red, o el comando está mal escrito. No quedó ningún cambio, salvo en lo que el mensaje nombre |
 | 3 | Falta confirmar. No cambió nada |
 
 **Sin red o en la nube.** Al clonar, las skills no están hasta que corras `install`, que necesita internet y acceso a la base. Lo mismo vale para una sesión de Claude Code en la nube.
@@ -298,6 +298,17 @@ python3 .claude/scripts/third-party-skills.py refresh
 ```
 
 El plan lista los análisis que va a borrar y señala los distintos a los de la base. Si anotaste algo en uno, cópialo antes de confirmar. Los demás archivos de esa carpeta no se tocan. Revisa el resultado con `git status` y haz el commit con `git add -A`, para que incluya los borrados.
+
+### Antes de publicar un cambio en la base
+
+Solo para quien mantiene la base. Los proyectos comparan su catálogo con el que está en `main`: si ahí queda uno inválido, ninguno puede instalar ni actualizar. No hay integración continua, así que corre esto a mano:
+
+```bash
+python3 .claude/scripts/third-party-skills.py validate
+python3 -m unittest discover -s .claude/third-party-skills/tests
+```
+
+Las pruebas no usan la red y tardan unos 2 minutos. También fallan si una copia nueva se lleva los análisis, o si la base agrega más de 200 KB a un proyecto.
 
 ---
 

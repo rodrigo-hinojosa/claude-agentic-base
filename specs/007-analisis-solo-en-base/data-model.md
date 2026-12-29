@@ -8,8 +8,8 @@ No hay formatos nuevos. El catálogo, el análisis, la selección y el manifiest
 
 | Tipo | Cómo se reconoce | Análisis |
 | --- | --- | --- |
-| **Base** | Existe la carpeta `.claude/third-party-skills/tests/` | Uno por versión y por skill excluida, obligatorio |
-| **Proyecto** | No existe | No los necesita. Puede conservar algunos de una copia anterior |
+| **Base** | Hay pruebas, `test_*.py`, en `.claude/third-party-skills/tests/` | Uno por versión y por skill excluida, obligatorio |
+| **Proyecto** | No las hay | No los necesita. Puede conservar algunos de una copia anterior |
 
 Un clon o una bifurcación de la base completa es otra base. El tipo se calcula en cada ejecución: no se guarda ni se configura.
 

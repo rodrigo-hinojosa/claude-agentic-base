@@ -94,7 +94,8 @@ class Case(unittest.TestCase):
         self.project = self.temporary / "project"
         self.state = self.project / ".claude" / "third-party-skills"
         (self.state / "reviews").mkdir(parents=True)
-        (self.state / "tests").mkdir()  # así se reconoce la base
+        (self.state / "tests").mkdir()
+        (self.state / "tests/test_x.py").touch()  # así se reconoce la base
         self.origin = Origin(self.temporary / "origin")
         self.patch("ROOT", self.project)
         self.patch("PROTOCOL", "file")
@@ -667,6 +668,8 @@ class Validate(Catalogued):
             ("retirada sin motivo", lambda c: alpha(c)["versions"][1].update(status="retired"), "retired"),
             ("texto con caracteres de control", lambda c: alpha(c).update(purpose="uno\x1b[2Kdos"), "purpose"),
             ("rama con forma de opción", lambda c: c["source"].update(ref="--upload-pack=x"), "ref"),
+            ("rama que lleva a otro repositorio", lambda c: c["source"].update(ref="main/../../../otra/x"), "ref"),
+            ("rama con un tramo oculto", lambda c: c["source"].update(ref="main/./x"), "ref"),
             ("activación desconocida", lambda c: alpha(c).update(activation="manual"), "activation"),
         ]
         for name, change, text in cases:
@@ -1152,6 +1155,19 @@ class Install(Project):
             self.selection({"alpha": self.new})
 
         self.assertGreaterEqual(self.interrupt("install", "--yes", prepare=outdated), 6)
+
+    def test_a_lasting_failure_undoes_the_rest(self):
+        """Si un archivo no se puede escribir, tampoco se puede reponer: lo demás vuelve igual."""
+        real = tps.write_text
+        for name in ("selection.json", "alpha.manifest", ".gitignore"):
+            def broken(path, *more):
+                if path.name == name:
+                    raise PermissionError(1, "Operation not permitted", str(path))
+                real(path, *more)
+
+            with self.subTest(name), mock.patch.object(tps, "write_text", broken):
+                output = self.unchanged(2, "install", "alpha", "--yes", text="Operation not permitted")
+                self.assertNotIn("No se pudo dejar como estaba", output)
 
     def test_recovers_from_a_sudden_stop(self):
         self.expect(0, "install", "alpha", "--yes")
@@ -2114,7 +2130,7 @@ class Cleanup(Published):
     def setUp(self):
         super().setUp()
         self.publish()
-        (self.state / "tests").rmdir()
+        shutil.rmtree(self.state / "tests")
         self.reviews = self.state / "reviews"
         self.names = sorted(path.name for path in self.reviews.iterdir())
         self.assertEqual(len(self.names), self.COPIES)
@@ -2183,16 +2199,19 @@ class Cleanup(Published):
 
     def test_a_failure_halfway_undoes_everything(self):
         self.evolve()
+        (self.reviews / self.names[0]).chmod(0o600)
+        (self.reviews / self.names[1]).chmod(0o755)
+        (self.reviews / self.names[2]).write_bytes(b"\xf3")  # ni UTF-8 ni conforme: vuelve igual
         before, real, writes = self.snapshot(), tps.write_text, self.COPIES + 1
         for late in (False, True):
             for point in range(1, writes + 1):
                 calls = []
 
-                def cut(path, text):
+                def cut(path, *more):
                     calls.append(path.name)
                     if len(calls) == point and not late:
                         raise KeyboardInterrupt
-                    real(path, text)
+                    real(path, *more)
                     if len(calls) == point:
                         raise KeyboardInterrupt
 
@@ -2203,6 +2222,47 @@ class Cleanup(Published):
             self.expect(0, "refresh", "--from", self.base, "--yes")
         # El catálogo va al final: si se corta la luz, los que queden todavía calzan con el suyo.
         self.assertEqual([call[0][0].name for call in counted.call_args_list], [*self.names, "catalog.json"])
+
+    def test_a_lasting_failure_undoes_the_rest(self):
+        """Un archivo bloqueado no se puede borrar ni reponer: los demás vuelven igual."""
+        self.evolve()
+        before, real = self.snapshot(), tps.write_text
+        for name in (*self.names, "catalog.json"):
+            def broken(path, *more):
+                if path.name == name:
+                    raise PermissionError(1, "Operation not permitted", str(path))
+                real(path, *more)
+
+            with self.subTest(name), mock.patch.object(tps, "write_text", broken):
+                output = self.expect(2, "refresh", "--from", self.base, "--yes", text="Operation not permitted")
+                self.assertNotIn("No se pudo dejar como estaba", output)
+                self.assertEqual(self.snapshot(), before)
+
+    def test_says_what_it_could_not_put_back(self):
+        self.evolve()
+        before, real, lost = self.snapshot(), tps.write_text, self.names[1]
+
+        def broken(path, text, *more):
+            if path.name == "catalog.json" or path.name == lost and text is not None:
+                raise PermissionError(1, "Operation not permitted", str(path))
+            real(path, text, *more)
+
+        with mock.patch.object(tps, "write_text", broken):
+            self.expect(2, "refresh", "--from", self.base, "--yes", text=(
+                f"No se pudo dejar como estaba: .claude/third-party-skills/reviews/{lost}\n", "catalog.json"))
+        before.pop(f".claude/third-party-skills/reviews/{lost}")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_link_placed_while_asking_is_not_followed(self):
+        other = self.temporary / "ajena"
+        shutil.copytree(self.reviews, other)
+
+        def swap():
+            shutil.rmtree(self.reviews)
+            self.reviews.symlink_to(other)
+
+        self.while_asking(swap, 2, "refresh", "--from", self.base, text="es un enlace")
+        self.assertEqual(sorted(path.name for path in other.iterdir()), self.names)
 
     def test_what_changes_while_asking_is_not_lost(self):
         path = self.reviews / self.names[0]
@@ -2217,11 +2277,14 @@ class Cleanup(Published):
 
     def test_a_copy_that_does_not_match_is_removed_too(self):
         """El catálogo está sano: se compara igual, y `refresh` deja el proyecto conforme."""
-        path = self.reviews / f"alpha-{self.new[:7]}.md"
+        path, damaged = self.reviews / f"alpha-{self.new[:7]}.md", self.reviews / f"beta-{self.new[:7]}.md"
         path.write_text(path.read_text().replace(self.new, "0" * 40))
         self.unchanged(1, "validate")
+        damaged.write_bytes(damaged.read_bytes() + b"\xf3")
+        self.unchanged(1, "validate", text="no está en UTF-8")
         marks = self.marked(self.unchanged(3, "refresh", "--from", self.base, text="El catálogo no cambia"))
-        self.assertIn("distinto al de la base", marks[path.stem])
+        for name in (path.stem, damaged.stem):
+            self.assertIn("distinto al de la base", marks[name])
         self.expect(0, "refresh", "--from", self.base, "--yes")
         self.assertEqual(self.left(), [])
         self.unchanged(0, "validate")
@@ -2344,7 +2407,7 @@ class Adopted(Project):
         self.base.mkdir(parents=True)
         shutil.copy(self.state / "catalog.json", self.base)
         (self.state / "reviews").rename(self.base / "reviews")
-        (self.state / "tests").rmdir()
+        shutil.rmtree(self.state / "tests")
 
 
 class Offline(Adopted):
@@ -2370,6 +2433,12 @@ class Offline(Adopted):
                 self.unchanged(0, *args)
         self.expect(0, "remove", "alpha", "--yes")
         self.assertEqual(self.selection(), {"beta": self.new})
+
+    def test_an_empty_tests_folder_does_not_make_it_the_base(self):
+        """Git deja la carpeta si dentro quedó algo que ignora, como __pycache__."""
+        (self.state / "tests/__pycache__").mkdir(parents=True)
+        self.unchanged(0, "validate", text="es un proyecto")
+        self.unchanged(0, "list")
 
     def test_validate_says_what_it_did_not_check(self):
         place = "https://github.com/acme/base/tree/main/.claude/third-party-skills/reviews"
@@ -2445,6 +2514,7 @@ class Offline(Adopted):
         """Si alguien las borra en la base, `validate` lo delata: dice que aplicó la otra regla."""
         self.assertNotIn("es la base", self.unchanged(0, "validate"))
         (self.state / "tests").mkdir()
+        (self.state / "tests/test_x.py").touch()
         output = self.unchanged(1, "validate", text=("es la base", *(
             f"reviews/{path.name}: no existe" for path in (self.base / "reviews").iterdir())))
         self.assertEqual(output.splitlines()[-1], f"No conforme: {self.REVIEWS} incumplimientos")
@@ -2600,9 +2670,15 @@ class Compared(Adopted):
     def test_only_a_valid_copy_of_the_base_counts(self):
         empty = self.temporary / "empty"
         empty.mkdir()
-        for source in (empty, "https://github.com/a/b/c", "otra"):
+        for source in (empty, "https://github.com/a/b/c", "otra", "~nadie-con-este-nombre/base"):
             with self.subTest(source):
                 self.unchanged(2, "install", "alpha", "--from", source, "--yes", text="no es una copia de la base")
+        self.selection({"alpha": self.old})
+        for command in ("install", "update", "refresh"):  # como con una variable sin definir
+            with self.subTest(command):
+                self.unchanged(2, command, "--from", "", "--yes", text="--from")
+        self.assertNotIn("", self.visits)
+        (self.state / "selection.json").unlink()
         # Un proyecto sin análisis, como este, no puede hacer de base.
         self.unchanged(1, "install", "alpha", "--from", self.project, "--yes", text=(
             f"reviews/alpha-{self.new[:7]}.md: no existe", "No se instaló nada"))
@@ -2610,6 +2686,10 @@ class Compared(Adopted):
         broken["skills"][3]["versions"][0].pop("approved")
         self.publish(broken)
         self.unchanged(1, "install", "alpha", "--yes", text=("delta.versions[0].approved: falta", "--from"))
+
+    def test_a_base_that_cannot_be_read(self):
+        with mock.patch.object(tps, "receive_base", side_effect=PermissionError(13, "Permission denied", "x.md")):
+            self.unchanged(2, "install", "alpha", "--yes", text=("Permission denied", "No se instaló nada", "--from"))
 
     def test_the_base_is_read_only_when_something_changes(self):
         self.expect(0, "install", "alpha", "beta", "--yes")
@@ -2651,6 +2731,7 @@ class Compared(Adopted):
                 self.assertEqual(self.selection(), {"beta": self.new})
                 self.unchanged(1, "install", "alpha", "--yes", text="Filtraba datos")
                 self.reset({})
+                self.expect(1, "install", "alpha", "beta", text="Falta en tu selección: alpha")
 
     def test_a_retired_version_does_not_hide_a_changed_entry(self):
         base = copy.deepcopy(self.catalog)
@@ -2743,6 +2824,7 @@ class Compared(Adopted):
 
     def test_the_base_uses_its_own_reviews(self):
         (self.state / "tests").mkdir()
+        (self.state / "tests/test_x.py").touch()
         shutil.copytree(self.base / "reviews", self.state / "reviews")
         self.reachable = False
         self.expect(0, "install", "alpha", "--yes", text="esta copia")

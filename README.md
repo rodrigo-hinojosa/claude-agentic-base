@@ -44,7 +44,7 @@ Requisitos: Claude Code 2.1.352 o posterior (`claude --version`), Git y Python 3
 En la raíz de un repo nuevo. La base tiene que ser un clon de git, y se copia su último commit. Ajusta la ruta a donde tienes la base, o a donde quieres tenerla:
 
 ```bash
-BASE=~/ruta/a/claude-agentic-base
+BASE="$HOME/ruta/a/claude-agentic-base"
 ```
 
 Si aún no la tienes, clónala:
@@ -262,17 +262,21 @@ La base cambia tres cosas en todas las sesiones de Claude Code del proyecto, use
 
 ### Sumar el catálogo a un proyecto que ya usa la base
 
-Si tu proyecto no tiene la carpeta `.claude/third-party-skills/`, tampoco tiene `refresh`: esa primera vez el catálogo se trae como una fusión. Si la URL de `.mcp.json` contiene `/v1/`, no sigas estos pasos: "Migrar una copia desde MCP v1" trae también el catálogo. Parte en una rama nueva y sin cambios pendientes, desde la raíz de tu proyecto. `BASE` es tu clon de esta base, actualizado:
+Si tu proyecto no tiene la carpeta `.claude/third-party-skills/`, tampoco tiene `refresh`: esa primera vez el catálogo se trae como una fusión. Si la URL de `.mcp.json` contiene `/v1/`, no sigas estos pasos: "Migrar una copia desde MCP v1" trae también el catálogo. Parte en una rama nueva y sin cambios pendientes, desde la raíz de tu proyecto. `BASE` es la ruta de tu clon de esta base, con su rama `main` al día. Si no la definiste en esta terminal:
 
 ```bash
-BASE=~/ruta/a/claude-agentic-base
+BASE="$HOME/ruta/a/claude-agentic-base"
+```
 
+En el bloque que sigue, `git status` no debe mostrar nada:
+
+```bash
 git status --short
 git fetch "$BASE" main
 git diff c30b88d FETCH_HEAD -- .claude ':(exclude).claude/third-party-skills/reviews' ':(exclude).claude/third-party-skills/tests' | git apply --3way
 ```
 
-`git status` no debe mostrar nada. `c30b88d` es la última versión sin catálogo. Si hay conflictos, `git apply` termina con código 1 y aplica el resto. Lo normal es que aparezcan en `.claude/settings.json`: conserva tus permisos y agrega los bloques `env` y `skillOverrides` y las reglas nuevas de `ask` y `deny`. Si ya tenías un bloque `env`, une los dos en uno. Cuando los resuelvas:
+`c30b88d` es la última versión sin catálogo. Si hay conflictos, `git apply` termina con código 1 y aplica el resto. Lo normal es que aparezcan en `.claude/settings.json`: conserva tus permisos y agrega los bloques `env` y `skillOverrides` y las reglas nuevas de `ask` y `deny`. Si ya tenías un bloque `env`, une los dos en uno. Cuando los resuelvas:
 
 ```bash
 git diff FETCH_HEAD -- .claude/settings.json
@@ -283,23 +287,55 @@ El primero debe mostrar solo tus propios cambios, y el segundo, terminar con `Co
 
 ### Quitar los análisis de un proyecto que ya los tiene
 
-Si tu proyecto tiene la carpeta `.claude/third-party-skills/reviews/`, copió la base cuando todavía incluía los análisis. Sigue funcionando así, pero su `refresh` los vuelve a guardar. Para quitarlos necesitas el script nuevo, y traerlo se hace una sola vez. Parte en una rama nueva y sin cambios pendientes, desde la raíz de tu proyecto. `BASE` es tu clon de esta base, actualizado:
+Si tu proyecto tiene la carpeta `.claude/third-party-skills/reviews/`, copió la base cuando todavía incluía los análisis. Sigue funcionando así, pero su `refresh` los vuelve a guardar. Para quitarlos necesitas el script nuevo, y traerlo se hace una sola vez. Corre todo en tu terminal, en la raíz de tu proyecto, que es la carpeta que contiene `.claude/`.
 
-```bash
-BASE=~/ruta/a/claude-agentic-base
+1. En tu rama principal, comprueba que no tengas cambios pendientes: este comando no debe mostrar nada. Si muestra algo, haz commit de esos cambios antes de seguir:
 
-git status --short
-git fetch "$BASE" main
-git diff ddf08c5 FETCH_HEAD -- .claude/scripts/third-party-skills.py | git apply --3way
-```
+   ```bash
+   git status --short
+   ```
 
-`git status` no debe mostrar nada. `ddf08c5` es la primera versión con catálogo. Solo cambia el script, y conserva lo que hayas modificado en él. Si tu cambio choca con el nuevo, termina con código 1: resuelve las marcas de conflicto antes de seguir. Después trae el catálogo:
+   Crea una rama para este cambio:
 
-```bash
-python3 .claude/scripts/third-party-skills.py refresh
-```
+   ```bash
+   git switch -c chore/quitar-analisis
+   ```
 
-El plan lista los análisis que va a borrar y señala los distintos a los de la base. Si anotaste algo en uno, cópialo antes de confirmar. Los demás archivos de esa carpeta no se tocan. Revisa el resultado con `git status` y haz el commit con `git add -A`, para que incluya los borrados.
+2. En tu clon de esta base, corre `git pull` en la rama `main`, para que esté al día. Después define `BASE` con la ruta de ese clon, salvo que ya lo hayas hecho en esta terminal:
+
+   ```bash
+   BASE="$HOME/ruta/a/claude-agentic-base"
+   ```
+
+3. Trae el script nuevo:
+
+   ```bash
+   git fetch "$BASE" main
+   git diff ddf08c5 FETCH_HEAD -- .claude/scripts/third-party-skills.py | git apply --3way
+   ```
+
+   Cambia solo el script, y conserva lo que hayas modificado en él. `ddf08c5` es la primera versión con catálogo, y sirve aunque hayas copiado una posterior. Si el mensaje dice `with conflicts`, tu cambio choca con el nuevo. En ese caso abre el script, deja una sola versión en cada parte marcada entre `<<<<<<<` y `>>>>>>>`, borra las marcas y sigue.
+
+4. Quita los análisis. El script consulta la base publicada, muestra los que va a borrar y pregunta:
+
+   ```bash
+   python3 .claude/scripts/third-party-skills.py refresh
+   ```
+
+   - Si uno "Es distinto al de la base" y es porque le anotaste algo, responde `n`, copia ese archivo fuera de tu proyecto, repite el comando y responde `s`.
+   - Si no, responde `s`. Los demás archivos de esa carpeta no se tocan.
+
+   Sin internet, o si tu base es privada, agrega `--from "$BASE"`. Dentro de Claude Code no puede preguntar y termina con código 3: revisa la lista, guarda lo que hayas anotado y repite con `--yes`.
+
+5. Revisa y guarda el cambio. Antes del commit, `git status` debe mostrar el script modificado y los análisis borrados, y también `catalog.json` si la base tenía uno más nuevo:
+
+   ```bash
+   git status --short
+   git add -A
+   git commit -m "chore: quitar los análisis copiados de la base"
+   ```
+
+Para comprobarlo, repite el comando del paso 4: debe decir que el catálogo ya está al día. Después integra la rama como siempre lo haces.
 
 ### Antes de publicar un cambio en la base
 
@@ -360,11 +396,15 @@ Tu copia usa v1 si la URL de `.mcp.json` contiene `/v1/`. [Atlassian anuncia](ht
 **Desde que cambies `.mcp.json` hasta que vuelvas a autorizar no tendrás acceso a Atlassian.** Haz la migración en una rama nueva y parte sin cambios pendientes.
 
 1. Si renombraste los agentes, devuelve a cada archivo su nombre original con `git mv`, sin hacer commit. El campo `name` no se toca.
-2. Trae los cambios de la base como una fusión, para conservar tus parámetros. `e980fed` es la última versión con v1. Corre esto desde la raíz de tu proyecto; `BASE` es tu copia local de esta base, actualizada:
+2. Trae los cambios de la base como una fusión, para conservar tus parámetros. `e980fed` es la última versión con v1. Corre esto desde la raíz de tu proyecto. `BASE` es la ruta de tu clon de esta base, con su rama `main` al día. Si no la definiste en esta terminal:
 
    ```bash
-   BASE=~/ruta/a/claude-agentic-base
+   BASE="$HOME/ruta/a/claude-agentic-base"
+   ```
 
+   `git status` solo debe mostrar los archivos que hayas renombrado en el paso anterior:
+
+   ```bash
    git status --short
    git fetch "$BASE" main
    git diff e980fed FETCH_HEAD -- .claude .mcp.json ':(exclude).claude/third-party-skills/reviews' ':(exclude).claude/third-party-skills/tests' | git apply --3way

@@ -445,6 +445,16 @@ class Measure(Case):
             self.expect(2, *self.args, "--output", target, text="fuera del proyecto")
             self.assertFalse(target.exists())
 
+    def test_output_of_a_user_that_does_not_exist(self):
+        """No es un error de Python, ni una carpeta que empieza con ~."""
+        with mock.patch.object(tps, "fetch_skill", side_effect=AssertionError("no debe descargar")):
+            self.expect(2, *self.args, "--output", "~nadie-con-este-nombre/x", text="--output")
+
+    def test_an_empty_output_is_rejected(self):
+        """Sin esto, terminaba bien y no dejaba nada."""
+        with mock.patch.object(tps, "fetch_skill", side_effect=AssertionError("no debe descargar")):
+            self.expect(2, *self.args, "--output=", text="está vacío")
+
     def test_rejects_what_is_not_a_fixed_origin(self):
         for args in ((REPOSITORY, "main"), (REPOSITORY, self.commit[:7]), (REPOSITORY, self.commit + "\n"),
                      ("https://skills.sh/acme/skills", self.commit), ("--upload-pack=x", self.commit),
@@ -954,6 +964,36 @@ class Project(Catalogued):
         return output
 
 
+    def failing(self, *names, moves=lambda source, target: False):
+        """Escribir esos archivos falla siempre, y mover lo que indique `moves`, también."""
+        write, replace = tps.write_text, os.replace
+
+        def text(path, *more):
+            if path.name in names:
+                raise PermissionError(1, "Operation not permitted", str(path))
+            write(path, *more)
+
+        def move(source, target):
+            if moves(Path(source), Path(target)):
+                raise PermissionError(1, "Operation not permitted", str(source))
+            replace(source, target)
+
+        both = contextlib.ExitStack()
+        both.enter_context(mock.patch.object(tps, "write_text", text))
+        both.enter_context(mock.patch.object(os, "replace", move))
+        return both
+
+    def names_what_changed(self, before, output):
+        """El mensaje nombra todo lo que quedó distinto, y nada más."""
+        after = self.snapshot()
+        changed = {name for name in {*before, *after} if before.get(name) != after.get(name)}
+        named = output.split("No se pudo dejar como estaba: ")[1].splitlines()[0].split(", ")
+        self.assertEqual(len(named), len(set(named)), output)
+        self.assertEqual({name for name in named if any((each + "/").startswith(name + "/") for each in changed)},
+                         set(named), output)
+        self.assertEqual({each for each in changed if any((each + "/").startswith(name + "/") for name in named)},
+                         changed, output)
+
     def while_asking(self, action, code, *args, text=()):
         """La acción ocurre mientras el plan espera la respuesta en una terminal."""
         terminal = io.StringIO()
@@ -1169,6 +1209,50 @@ class Install(Project):
                 output = self.unchanged(2, "install", "alpha", "--yes", text="Operation not permitted")
                 self.assertNotIn("No se pudo dejar como estaba", output)
 
+    def test_a_new_folder_that_cannot_be_taken_out_keeps_its_record(self):
+        """Sin su registro pasaría por propia, y ni install ni remove la tocarían."""
+        before = self.snapshot()
+        with self.failing("selection.json", moves=lambda source, target: source == self.installed("alpha")):
+            output = self.expect(2, "install", "alpha", "--yes", text=".claude/skills/alpha")
+        self.names_what_changed(before, output)
+        self.assertIn("/alpha/", (self.project / ".claude/skills/.gitignore").read_text())
+        self.expect(0, "install", "alpha", "--yes", text="agregada a la selección")
+        self.expect(0, "verify", text="alpha: conforme, v2")
+
+    def test_an_interruption_while_undoing_does_not_cut_it(self):
+        """Llega cuando ya se deshacía por otra falla. Termina de reponer, y no sigue con la otra skill."""
+        self.remember_downloads()
+        self.selection({"alpha": self.old})
+        self.expect(0, "install", "--yes")
+        self.selection({"alpha": self.new})
+        before, real, points = self.snapshot(), os.replace, 0
+        for late in (False, True):
+            for point in range(1, 20):
+                failed, calls = [], []
+
+                def cut(source, target):
+                    if Path(target).name == "selection.json":
+                        failed.append(target)
+                        raise PermissionError(1, "Operation not permitted", str(target))
+                    if failed:
+                        calls.append(target)
+                        if len(calls) == point and not late:
+                            raise KeyboardInterrupt
+                    real(source, target)
+                    if failed and len(calls) == point:
+                        raise KeyboardInterrupt
+
+                with self.subTest(late=late, point=point), mock.patch.object(os, "replace", cut):
+                    # Sumar beta escribe la selección: es lo que falla.
+                    code, output = self.run_script("install", "beta", "alpha", "--yes")
+                    self.assertEqual((code, self.snapshot()), (2, before), output)
+                if len(calls) < point:
+                    break
+                self.assertIn("Interrumpido. Lo que estaba a medias quedó como antes.", output)
+                self.assertNotIn("alpha: ", output.split("\n\n")[-1])
+                points += 1
+        self.assertGreaterEqual(points, 4)
+
     def test_recovers_from_a_sudden_stop(self):
         self.expect(0, "install", "alpha", "--yes")
         kept = self.state / ".work/previous/alpha"
@@ -1198,6 +1282,25 @@ class Install(Project):
         self.selection({"alpha": self.old})
         self.expect(0, "install", text="ya está instalada, v1")
 
+    def test_the_kept_copy_survives_the_rest_of_the_command(self):
+        """alpha no vuelve a su lugar, y el mismo comando sigue con beta."""
+        self.selection({"alpha": self.old})
+        self.expect(0, "install", "--yes")
+        self.selection({"alpha": self.new})
+        moves = []
+
+        def lasting(source, target):
+            if target == self.installed("alpha"):
+                moves.append(target)
+            return len(moves) > 0 and target == self.installed("alpha")
+
+        with self.failing(moves=lasting):
+            self.expect(2, "install", "alpha", "beta", "--yes", text=(
+                "No se pudo dejar como estaba: .claude/skills/alpha\n", "beta: instalada"))
+        self.assertFalse(self.installed("alpha").exists())
+        self.selection({"alpha": self.old, "beta": self.new})
+        self.expect(0, "install", text=("alpha: se repuso", "alpha: ya está instalada, v1", "beta: ya está instalada"))
+
     def test_only_restores_what_it_installed(self):
         """Una copia del proyecto podría traer una carpeta de trabajo ajena."""
         previous = self.state / ".work/previous"
@@ -1224,6 +1327,98 @@ class Install(Project):
         shutil.rmtree(own)
         self.while_asking(lambda: self.selection({"beta": self.new}), 2, "install", "alpha", text="selection.json")
         self.assertEqual(self.selection(), {"beta": self.new})
+
+    def test_a_link_placed_while_asking_is_not_followed(self):
+        self.remember_downloads()
+        for name in (".claude/skills", ".claude/third-party-skills/installed"):
+            for command in (("install", "beta"), ("update", "alpha"), ("remove", "alpha")):
+                with self.subTest(name, command=command[0]):
+                    self.reset({"alpha": self.old})
+                    self.expect(0, "install", "--yes")
+                    folder, other = self.project / name, self.temporary / "ajena"
+                    shutil.copytree(folder, other)
+                    own, chosen = self.snapshot(other), self.selection()
+
+                    def swap():
+                        folder.rename(self.temporary / "propia")
+                        folder.symlink_to(other)
+
+                    self.while_asking(swap, 2, *command, text="es un enlace")
+                    self.assertEqual((self.snapshot(other), self.selection()), (own, chosen))
+                    folder.unlink()
+                    shutil.rmtree(self.temporary / "propia")
+                    shutil.rmtree(other)
+
+    def test_a_link_placed_where_copies_are_kept_is_not_followed(self):
+        self.expect(0, "install", "alpha", "--yes")
+        other = self.temporary / "ajena"
+        other.mkdir()
+        (other / "propio.md").write_text("propio")
+        for command in (("install", "beta"), ("remove", "alpha")):
+            with self.subTest(command=command[0]):
+                own, chosen, kept = self.snapshot(other), self.selection(), self.state / ".work/previous"
+                self.while_asking(lambda: kept.symlink_to(other), 2, *command, text="es un enlace")
+                self.assertEqual((self.snapshot(other), self.selection()), (own, chosen))
+                kept.unlink()
+
+    def test_advice_follows_what_install_would_do(self):
+        """Una skill sin versión vigente se instala igual, en la primera de su lista."""
+        for version in self.catalog["skills"][0]["versions"]:
+            version["status"] = "previous"
+        self.save()
+        output = self.expect(3, "install", "beta", text="Para sumarla: install alpha")
+        self.assertNotIn("no se puede instalar", output)
+        self.expect(3, "install", "alpha", text="alpha v2")
+
+    def test_an_interruption_after_the_change_says_that_it_stays(self):
+        """Llega mientras limpia: ya no hay nada que deshacer."""
+        real = Path.rmdir
+
+        def cut(path):
+            if path.name == "previous":
+                raise KeyboardInterrupt
+            real(path)
+
+        with mock.patch.object(Path, "rmdir", cut):
+            self.expect(2, "install", "alpha", "--yes", text=("Interrumpido. ", "\nLo que ya había terminado sigue hecho."))
+        self.expect(0, "install", "alpha", text="ya está instalada, v2")
+
+    def test_an_interruption_does_not_deny_what_was_lost(self):
+        """alpha no vuelve a su lugar, el mensaje lo dice, y después llega la interrupción."""
+        self.selection({"alpha": self.old})
+        self.expect(0, "install", "--yes")
+        self.selection({"alpha": self.new})
+        real, lost = tps.discard, []
+
+        def lasting(source, target):
+            lost.extend([target] if target == self.installed("alpha") else [])
+            return target == self.installed("alpha")
+
+        def cut(folder):
+            if lost:
+                raise KeyboardInterrupt
+            real(folder)
+
+        with self.failing(moves=lasting), mock.patch.object(tps, "discard", cut):
+            output = self.expect(2, "install", "alpha", "--yes", text=(
+                "No se pudo dejar como estaba: .claude/skills/alpha\n", "Interrumpido.\n"))
+        self.assertNotIn("quedó como antes", output)
+
+    def test_an_interruption_halfway_only_mentions_what_was_done(self):
+        """Dentro del cambio de beta: se deshace, y solo queda alpha si se instaló antes."""
+        real = os.replace
+
+        def cut(source, target):
+            if Path(target) == self.installed("beta"):
+                raise KeyboardInterrupt
+            real(source, target)
+
+        for skills, done in ((["beta"], False), (["alpha", "beta"], True)):
+            with self.subTest(skills), mock.patch.object(os, "replace", cut):
+                output = self.expect(2, "install", *skills, "--yes",
+                                     text="Interrumpido. Lo que estaba a medias quedó como antes.")
+                self.assertEqual(("sigue hecho" in output, self.installed("alpha").exists()), (done, done))
+                self.assertFalse(self.installed("beta").exists())
 
     def test_the_declared_size_is_checked(self):
         for changes in ({"files": 1}, {"size_kb": 900}):
@@ -1713,6 +1908,99 @@ class Update(Project):
         self.patch("fetch_skill", mock.Mock(side_effect=tps.Stop("sin red")))
         self.unchanged(2, "update", "--yes", text="sin red")
 
+    def test_a_folder_that_cannot_be_put_back_leaves_one_whole_version(self):
+        """La copia nueva que no se puede sacar, o la anterior que no puede volver, queda con su registro."""
+        real = tps.ignore_text
+        for name, broken, moves, state in (
+            ("la nueva no sale", ("selection.json",), lambda source, target: target.parent.name == "new", "v2"),
+            ("la anterior no vuelve", (), lambda source, target: source.parent.name == "old", "v2"),
+            ("no vuelve a su lugar", ("selection.json",), lambda source, target: source.parent.name == "previous"
+             and target.parent.name == "skills", None),
+        ):
+            with self.subTest(name):
+                self.reset({"alpha": self.old, "beta": self.new})
+                self.expect(0, "install", "--yes")
+                before, calls = self.snapshot(), []
+
+                def second(*args):
+                    calls.append(args)
+                    if len(calls) == 2:
+                        raise PermissionError(1, "Operation not permitted", ".gitignore")
+                    return real(*args)
+
+                with self.failing(*broken, moves=moves), mock.patch.object(tps, "ignore_text", second):
+                    output = self.expect(2, "update", "alpha", "--yes", text="Operation not permitted")
+                self.names_what_changed(before, output)
+                record = (self.state / "installed/alpha.manifest").read_text()
+                if state:
+                    self.assertEqual(sha(record), self.fingerprint("alpha"))
+                self.expect(0, "install", "--yes")
+                self.expect(0 if self.selection()["alpha"] == self.new else 1, "verify", text="beta: conforme")
+                self.assertEqual(self.fingerprint("alpha"), sha((self.state / "installed/alpha.manifest").read_text()))
+
+    def cut_at_the_end(self):
+        """Falla el último paso de un cambio, cuando ya se hizo todo lo demás."""
+        real, calls = tps.ignore_text, []
+
+        def second(*args):
+            calls.append(args)
+            if len(calls) == 2:
+                raise PermissionError(1, "Operation not permitted", ".gitignore")
+            return real(*args)
+        return mock.patch.object(tps, "ignore_text", second)
+
+    def test_a_leftover_record_does_not_stop_the_rest(self):
+        """El de una skill cuya carpeta ya no existe no protege nada: lo demás vuelve igual."""
+        (self.installed("alpha") / "SKILL.md").write_text("mis cambios")
+        leftover = self.state / "installed/omega.manifest"
+        leftover.write_text("x")
+        before = self.snapshot()
+        with self.failing(moves=lambda source, target: target == leftover), self.cut_at_the_end():
+            output = self.expect(2, "update", "alpha", "--discard-changes", "--yes")
+        self.names_what_changed(before, output)
+        before.pop(".claude/third-party-skills/installed/omega.manifest")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_record_that_cannot_be_read_is_never_missing(self):
+        """Uno enorme, sin permiso de lectura o que es un enlace."""
+        record, other = self.state / "installed/alpha.manifest", self.temporary / "ajeno"
+        good = record.read_bytes()
+        self.remember_downloads()
+
+        def link():
+            record.unlink()
+            other.write_bytes(good)
+            record.symlink_to(other)
+
+        for name, spoil in (("enorme", lambda: record.write_bytes(b"x" * (tps.READ_LIMIT + 1))),
+                            ("sin permiso", lambda: record.chmod(0)), ("enlace", link)):
+            with self.subTest(name):
+                self.reset({"alpha": self.old, "beta": self.new})
+                self.expect(0, "install", "--yes")
+                spoil()
+                before, installed = record.lstat(), self.snapshot(self.installed("alpha"))
+                for failure in (self.failing(moves=lambda source, target: target.parent == record.parent),
+                                self.cut_at_the_end()):
+                    with failure:
+                        output = self.expect(2, "update", "alpha", "--yes", text="Operation not permitted")
+                    self.assertNotIn("No se pudo dejar como estaba", output)
+                    self.assertTrue(os.path.samestat(record.lstat(), before))
+                    self.assertEqual(record.lstat().st_mode, before.st_mode)
+                    self.assertEqual(self.snapshot(self.installed("alpha")), installed)
+                self.expect(0, "update", "alpha", "--yes")
+                self.assertFalse(record.is_symlink())
+                self.assertEqual(sha(record.read_text()), self.latest)
+        self.assertEqual(other.read_bytes(), good)
+
+    def test_a_damaged_record_is_replaced_in_its_place(self):
+        """Apartarlo antes de escribir el nuevo podía dejar la skill sin registro, como si fuera propia."""
+        record = self.state / "installed/alpha.manifest"
+        record.write_bytes(b"\xff\xfe")
+        self.remember_downloads()
+        with self.failing(moves=lambda source, target: target.parent == record.parent):
+            self.unchanged(2, "update", "alpha", "--yes", text="Operation not permitted")
+        self.assertEqual(record.read_bytes(), b"\xff\xfe")
+
     def test_not_installed_here_only_moves_the_selection(self):
         shutil.rmtree(self.installed("alpha"))
         self.patch("fetch_skill", mock.Mock(side_effect=AssertionError("no debe descargar")))
@@ -1894,6 +2182,47 @@ class Remove(Project):
         self.assertFalse(os.path.lexists(self.installed("alpha")))
         self.assertTrue((self.temporary / "copia/SKILL.md").is_file())
 
+    def test_a_record_that_cannot_be_put_back_does_not_leave_an_own_skill(self):
+        self.expect(0, "install", "alpha", "beta", "--yes")
+        before, real, calls = self.snapshot(), tps.ignore_text, []
+
+        def second(*args):
+            calls.append(args)
+            if len(calls) == 2:
+                raise PermissionError(1, "Operation not permitted", ".gitignore")
+            return real(*args)
+
+        with self.failing(moves=lambda source, target: source.name == "alpha.manifest" and source.parent.name == "old"), \
+                mock.patch.object(tps, "ignore_text", second):
+            output = self.expect(2, "remove", "alpha", "--yes")
+        self.names_what_changed(before, output)
+        self.expect(0, "install", "alpha", "--yes")
+        self.expect(0, "verify")
+
+    def test_a_record_that_cannot_be_put_back_only_stops_its_skill(self):
+        """beta vuelve entera, aunque el registro de alpha no pueda volver."""
+        self.expect(0, "install", "alpha", "beta", "--yes")
+        for lost, whole in (("alpha", "beta"), ("beta", "alpha")):
+            with self.subTest(lost):
+                self.expect(0, "install", "alpha", "beta", "--yes")
+                before, real, calls = self.snapshot(), tps.ignore_text, []
+
+                def second(*args):
+                    calls.append(args)
+                    if len(calls) == 2:
+                        raise PermissionError(1, "Operation not permitted", ".gitignore")
+                    return real(*args)
+
+                with self.failing(moves=lambda source, target: source.name == f"{lost}.manifest"
+                                  and source.parent.name == "old"), mock.patch.object(tps, "ignore_text", second):
+                    output = self.expect(2, "remove", "alpha", "beta", "--yes")
+                self.names_what_changed(before, output)
+                self.assertNotIn(f".claude/skills/{whole}", output.split("No se pudo dejar como estaba: ")[1])
+                self.assertFalse(self.installed(lost).exists())
+                self.expect(1, "verify", text=f"{whole}: instalada fuera de la selección")
+                self.assertTrue((self.state / f"installed/{whole}.manifest").exists())
+                self.assertIn(f"/{whole}/", (self.project / ".claude/skills/.gitignore").read_text())
+
     def test_a_strange_name_never_reaches_a_folder(self):
         victim = self.project / "src"
         victim.mkdir()
@@ -2037,6 +2366,21 @@ class Refresh(Published):
                 change(self.incoming)
                 self.publish()
                 self.unchanged(1, "refresh", "--from", self.base, "--yes", text=text)
+
+    def test_repairs_a_file_that_is_not_text(self):
+        """En la base, uno dañado se reescribe. Antes de confirmar, solo lo dice."""
+        self.publish()
+        for name in (f"reviews/alpha-{self.new[:7]}.md", "catalog.json"):
+            with self.subTest(name):
+                path = self.state / name
+                good = path.read_bytes()
+                path.write_bytes(good + b"\xf3")
+                self.unchanged(1, "validate", text=name)
+                self.unchanged(3, "refresh", "--from", self.base)
+                self.expect(0, "refresh", "--from", self.base, "--yes")
+                self.assertEqual(path.read_bytes() if name != "catalog.json" else json.loads(path.read_text()),
+                                 good if name != "catalog.json" else self.incoming)
+                self.unchanged(0, "validate")
 
     def test_never_touches_other_files(self):
         """Una ficha disponible con `excluded` podía nombrar cualquier archivo para borrarlo o reescribirlo."""
@@ -2238,6 +2582,91 @@ class Cleanup(Published):
                 self.assertNotIn("No se pudo dejar como estaba", output)
                 self.assertEqual(self.snapshot(), before)
 
+    def test_an_interruption_while_undoing_does_not_cut_it(self):
+        """Llega cuando ya se deshacía por otra falla."""
+        self.evolve()
+        before, real = self.snapshot(), tps.write_text
+        for late in (False, True):
+            for point in range(1, self.COPIES + 1):
+                calls = []
+
+                def cut(path, text, *more):
+                    if path.name == "catalog.json":
+                        raise PermissionError(1, "Operation not permitted", str(path))
+                    if text is not None:
+                        calls.append(path)
+                        if len(calls) == point and not late:
+                            raise KeyboardInterrupt
+                    real(path, text, *more)
+                    if text is not None and len(calls) == point:
+                        raise KeyboardInterrupt
+
+                with self.subTest(late=late, point=point), mock.patch.object(tps, "write_text", cut):
+                    self.expect(2, "refresh", "--from", self.base, "--yes",
+                                text="Interrumpido. Lo que estaba a medias quedó como antes.")
+                    self.assertEqual(self.snapshot(), before)
+
+    def test_an_interruption_does_not_hide_what_was_lost(self):
+        self.evolve()
+        real, lost = tps.write_text, self.names[1]
+
+        def broken(path, text, *more):
+            if path.name == "catalog.json":
+                raise KeyboardInterrupt
+            if path.name == lost and text is not None:
+                raise PermissionError(1, "Operation not permitted", str(path))
+            real(path, text, *more)
+
+        with mock.patch.object(tps, "write_text", broken):
+            output = self.expect(2, "refresh", "--from", self.base, "--yes", text=(
+                f"Interrumpido. No se pudo dejar como estaba: .claude/third-party-skills/reviews/{lost}\n"))
+        self.assertNotIn("quedó como antes", output)
+
+    def test_one_that_cannot_be_put_back_does_not_drag_the_rest(self):
+        """De solo lectura, dañado o convertido en un enlace: solo se pierde el que falla."""
+        self.evolve()
+        lost, real, write = self.names[-1], os.replace, tps.write_text
+        path, other = self.reviews / lost, self.temporary / "ajeno.md"
+        other.write_text("ajeno")
+        for name in self.names:
+            (self.reviews / name).chmod(0o444)
+        before = self.snapshot()
+        before.pop(f".claude/third-party-skills/reviews/{lost}")
+
+        def move(source, target):
+            if Path(target).name in (lost, "catalog.json"):
+                raise PermissionError(1, "Operation not permitted", str(target))
+            real(source, target)
+
+        def link(target, text, *more):
+            if target.name == "catalog.json":
+                path.symlink_to(other)
+                raise PermissionError(1, "Operation not permitted", str(target))
+            write(target, text, *more)
+
+        good = path.read_bytes()
+        for name, patched in (("de solo lectura", mock.patch.object(os, "replace", move)),
+                              ("enlace", mock.patch.object(tps, "write_text", link))):
+            with self.subTest(name), patched:
+                self.expect(2, "refresh", "--from", self.base, "--yes", text=(
+                    f"No se pudo dejar como estaba: .claude/third-party-skills/reviews/{lost}\n"))
+            after = self.snapshot()
+            after.pop(f".claude/third-party-skills/reviews/{lost}", None)
+            self.assertEqual(after, before)
+            if path.is_symlink():
+                path.unlink()
+            path.write_bytes(good)
+        self.assertEqual(other.read_text(), "ajeno")
+
+    def test_a_damaged_one_that_did_not_change_is_not_lost(self):
+        path = self.reviews / self.names[0]
+        path.write_bytes(b"\xf3")
+        before = self.snapshot()
+        with self.failing(path.name):
+            output = self.expect(2, "refresh", "--from", self.base, "--yes")
+        self.assertNotIn("No se pudo dejar como estaba", output)
+        self.assertEqual(self.snapshot(), before)
+
     def test_says_what_it_could_not_put_back(self):
         self.evolve()
         before, real, lost = self.snapshot(), tps.write_text, self.names[1]
@@ -2354,7 +2783,7 @@ class Kept(Project):
     def rejected(self, *expected):
         """`validate` nombra cada incumplimiento, y ningún comando instala con ese catálogo."""
         output = self.unchanged(1, "validate", text=("es la base", *expected))
-        self.assertEqual(output.splitlines()[-1], f"No conforme: {len(expected)} incumplimientos")
+        self.assertEqual(output.splitlines()[-1], f"No conforme: {len(expected)} incumplimiento" + "s" * (len(expected) > 1))
         self.unchanged(1, "install", "beta", "--yes", text="validate")
 
     def test_every_review_is_required(self):
@@ -2375,6 +2804,20 @@ class Kept(Project):
         self.rejected(*missing)
         reviews.rmdir()
         self.rejected(*missing)
+
+    def test_tests_that_cannot_be_read_do_not_make_it_a_project(self):
+        """Como proyecto, `refresh` propondría borrar los análisis de la base."""
+        tests = self.state / "tests"
+        tests.chmod(0)
+        try:
+            for args in (("validate",), ("list",), ("refresh", "--from", self.project)):
+                with self.subTest(args):
+                    code, output = self.run_script(*args)
+                    self.assertEqual(code, 2, output)
+                    self.assertIn("Permission denied", output)
+                    self.assertNotIn("es un proyecto", output)
+        finally:
+            tests.chmod(0o755)
 
     def test_every_review_must_match_its_version(self):
         changes = {
@@ -2477,9 +2920,9 @@ class Offline(Adopted):
                 path.write_text(path.read_text().replace(old, new))
                 output = self.unchanged(1, "validate", text=(
                     f"reviews/{name}", "es un proyecto", f"Sin comprobar: {self.REVIEWS - 1} análisis"))
-                self.assertEqual(output.splitlines()[-1], "No conforme: 1 incumplimientos")
+                self.assertEqual(output.splitlines()[-1], "No conforme: 1 incumplimiento")
                 for args in (("list",), ("show", "beta"), ("verify",), ("install", "--yes"), ("update", "--yes")):
-                    self.unchanged(1, *args, text="validate")
+                    self.unchanged(1, *args, text=("El catálogo tiene 1 incumplimiento.", "validate"))
                 path.unlink()
 
     def test_a_review_that_cannot_be_read_is_not_absent(self):
@@ -2667,6 +3110,12 @@ class Compared(Adopted):
         self.expect(0, "install", "alpha", "--from", self.BASE, "--yes", text=(self.BASE, self.commit[:7]))
         self.assertEqual(json.loads((self.state / "catalog.json").read_text())["source"]["repository"], other)
 
+    def test_a_copy_in_the_personal_folder(self):
+        """Escrito `--from=~/base`, la terminal no cambia la ~."""
+        self.reachable = False
+        with mock.patch.dict(os.environ, {"HOME": str(self.temporary)}):
+            self.unchanged(3, "install", "alpha", "--from=~/base", text="comparado con la base")
+
     def test_only_a_valid_copy_of_the_base_counts(self):
         empty = self.temporary / "empty"
         empty.mkdir()
@@ -2731,7 +3180,22 @@ class Compared(Adopted):
                 self.assertEqual(self.selection(), {"beta": self.new})
                 self.unchanged(1, "install", "alpha", "--yes", text="Filtraba datos")
                 self.reset({})
-                self.expect(1, "install", "alpha", "beta", text="Falta en tu selección: alpha")
+                for code, names in ((1, ("alpha", "beta")), (3, ("beta",))):
+                    output = self.unchanged(code, "install", *names, text="Falta en tu selección: alpha. Hoy no se puede")
+                    self.assertNotIn("Para sumarla", output)
+
+    def test_what_a_skill_leans_on(self):
+        """Solo avisa si falta, y solo propone instalar lo que se puede."""
+        advice = "Falta en tu selección: alpha. Para sumarla: install alpha"
+        self.unchanged(3, "install", "beta", text=advice)
+        self.assertNotIn("Falta en tu", self.unchanged(3, "install", "alpha", "beta"))
+        self.selection({"alpha": self.new})
+        self.assertNotIn("Falta en tu", self.unchanged(3, "install", "beta"))
+        self.selection({})
+        self.catalog["skills"][1]["related"] = ["gamma", "alpha", "delta"]  # excluida, disponible y retirada
+        self.agree()
+        self.unchanged(3, "install", "beta", text=(
+            advice, "Falta en tu selección: gamma, delta. Hoy no se puede instalar"))
 
     def test_a_retired_version_does_not_hide_a_changed_entry(self):
         base = copy.deepcopy(self.catalog)

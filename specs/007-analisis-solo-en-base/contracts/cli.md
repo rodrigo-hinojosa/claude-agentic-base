@@ -39,6 +39,7 @@ Se agrega un paso, después de revisar la configuración y los duplicados, y ant
 4. Si alguna no coincide, se detiene y no instala nada, aunque no se haya pedido esa skill.
 5. Si la base retiró la versión que se va a instalar, o excluyó la skill, la saca del plan con su motivo. En `update`, sale el grupo completo que comparte una variable.
 6. El plan muestra con qué copia de la base se comparó, y su commit si se descargó.
+7. Si falta una skill relacionada, el plan aconseja instalarla solo cuando se puede. Si la base la retiró o la excluyó, lo dice.
 
 | Situación | Código | El mensaje dice |
 | --- | --- | --- |
@@ -50,6 +51,10 @@ Se agrega un paso, después de revisar la configuración y los duplicados, y ant
 
 En todos esos casos, salvo las demás skills de una retirada, no cambia ningún archivo del proyecto.
 
+Si algo falla o se interrumpe después de confirmar, `install`, `update` y `remove` dejan todo como estaba. Si la carpeta o el registro de una skill no se puede reponer, tampoco se repone lo que falta de ella ni la selección: queda como estaba o como iba a quedar, nunca sin registro, y el mensaje la nombra. Las demás skills vuelven igual. Sin su registro pasaría por una skill propia, y ningún comando la tocaría.
+
+Una interrupción que llega cuando algo ya terminó no lo deshace, y el mensaje lo dice.
+
 ## 5. `refresh` en un proyecto
 
 1. Obtiene y valida la copia de la base, como hoy. Un origen sin los análisis que cita se rechaza con código 1.
@@ -57,7 +62,7 @@ En todos esos casos, salvo las demás skills de una retirada, no cambia ningún 
 3. Lista los análisis que se borrarán: los que existen y cita el catálogo del proyecto o el de la base. Señala los distintos al de la base y los que ella ya no cita.
 4. Si no hay cambios ni análisis que borrar, termina con código 0 sin preguntar.
 5. Pide confirmación. Sin ella no cambia nada, código 3.
-6. Reemplaza el catálogo y borra esos archivos. Si algo falla o se interrumpe, todo vuelve a como estaba, con sus permisos. Si un archivo no se puede reponer, los demás vuelven igual y el mensaje lo nombra. Si un archivo cambió mientras preguntaba, no toca nada.
+6. Reemplaza el catálogo y borra esos archivos. Si algo falla o se interrumpe, todo vuelve a como estaba, con sus permisos. Si un archivo no se puede reponer, los demás vuelven igual y el mensaje lo nombra. Interrumpir mientras deshace no corta la reposición. Si un archivo cambió mientras preguntaba, no toca nada.
 
 Si el catálogo del proyecto está roto, solo cuentan los análisis que cita el de la base.
 

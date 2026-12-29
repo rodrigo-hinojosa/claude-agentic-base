@@ -28,7 +28,7 @@ Entorno: macOS, Python 3.9.6, Git 2.50.1.
 
 ### D1. La base se reconoce por su carpeta de pruebas
 
-**Decisión**: una copia es la base si tiene pruebas, `test_*.py`, en `.claude/third-party-skills/tests/`. Si no, es un proyecto. No basta la carpeta: Git la deja si dentro quedó algo que ignora, como `__pycache__` (ajuste de T032).
+**Decisión**: una copia es la base si tiene pruebas, `test_*.py`, en `.claude/third-party-skills/tests/`. Si no, es un proyecto. No basta la carpeta: Git la deja si dentro quedó algo que ignora, como `__pycache__` (ajuste de T032). Si la carpeta existe y no se puede leer, el comando se detiene con código 2: tomar la base por un proyecto llevaría a borrar sus análisis (ajuste de la segunda revisión).
 
 **Por qué**: las pruebas solo sirven para mantener la base, y ya quedan fuera de todas las formas de copiarla: `git archive`, por `.gitattributes`, y las dos fusiones del README. Las copias que existen tampoco la tienen. No hace falta un archivo nuevo ni otra exclusión que recordar. No depende de los análisis, así que borrar uno o todos sigue siendo un error (FR-010).
 

@@ -31,13 +31,14 @@ de los objetos de Git, sin checkout, y el script nunca ejecuta código de una sk
 Códigos de salida:
     0  hecho, o todo conforme
     1  hay algo que corregir; se lista uno por línea
-    2  no se pudo completar, y no quedó ningún cambio
+    2  no se pudo completar, y no quedó ningún cambio, salvo en lo que el mensaje nombre
     3  falta confirmar; se mostró el plan y no cambió nada
 """
 import argparse
 import collections
 import contextlib
 import datetime
+import fnmatch
 import functools
 import hashlib
 import json
@@ -111,7 +112,9 @@ def in_state(*parts):
 
 def is_base():
     """La base se reconoce por sus pruebas: ninguna forma de copiarla las lleva a un proyecto."""
-    return any(in_state("tests").glob("test_*.py"))
+    tests = in_state("tests")
+    # listdir y no glob: si no se puede leer, lo informa. Tomar la base por proyecto llevaría a borrar sus análisis.
+    return tests.is_dir() and any(fnmatch.fnmatchcase(name, "test_*.py") for name in os.listdir(tests))
 
 
 # --- Descarga -----------------------------------------------------------------
@@ -467,12 +470,16 @@ def read_catalog(content=None):
     return catalog
 
 
+def counted(problems):
+    return f"{len(problems)} incumplimiento{'' if len(problems) == 1 else 's'}"
+
+
 def load_catalog(reviews=True):
     """El catálogo ya comprobado: lo que sigue puede confiar en su forma. Sin `reviews`, no mira los análisis."""
     catalog = read_catalog()
     problems = list(check_catalog(catalog, stored_review if reviews else lambda file: None, reviews and is_base()))
     if problems:
-        raise Stop(f"El catálogo tiene {len(problems)} incumplimientos. Revísalos con validate.", 1)
+        raise Stop(f"El catálogo tiene {counted(problems)}. Revisa el detalle con validate.", 1)
     return catalog
 
 
@@ -836,6 +843,7 @@ def write_text(path, text, mode=0o644):
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = in_state(".work", "text")
+    temporary.unlink(missing_ok=True)  # el de una escritura que falló puede ser de solo lectura
     temporary.write_bytes(text.encode("utf-8", "surrogateescape"))
     temporary.chmod(mode)
     os.replace(temporary, path)
@@ -859,41 +867,93 @@ def ignore_text(text, names):
 class Changes:
     """Cambios en el disco que se deshacen, del último al primero, si algo falla."""
 
+    kept = False  # si algo de este comando ya quedó hecho: una interrupción posterior no lo deshace
+    told = False  # si ya se dijo que algo no volvió: una interrupción posterior no debe negarlo
+
     def __init__(self):
-        self.undo = []
+        self.undo, self.lost, self.stuck = [], [], set()
 
     def __enter__(self):
+        self.earlier, Changes.kept = Changes.kept, True
         return self
 
     def __exit__(self, kind, *_):
-        # Que uno no se pueda reponer no impide reponer los demás. Una skill anterior que no vuelva a su lugar
-        # queda en previous para la próxima ejecución.
-        lost = []
-        for path, action in reversed(self.undo) if kind else ():
-            try:
-                action()
-            except (OSError, Stop):
-                lost.append(str(path.relative_to(ROOT)))
-        if lost:
-            print(f"No se pudo dejar como estaba: {', '.join(lost)}")
+        if not kind:
+            return
+        interrupted = issubclass(kind, KeyboardInterrupt)
+        try:
+            self.restore()
+        except KeyboardInterrupt:  # llegó mientras deshacía. No llega otra: solo cuenta la primera señal
+            interrupted = True
+            self.restore()
+        Changes.kept = self.earlier
+        lost = ", ".join(dict.fromkeys(str(path.relative_to(ROOT)) for path in self.lost))
+        message = f"No se pudo dejar como estaba: {lost}" if lost else ""
+        if interrupted:
+            raise KeyboardInterrupt(message) from None
+        if message:
+            Changes.told = True
+            print(message)
 
-    def text(self, path, text):
+    def restore(self):
+        """Deshace lo pendiente. Si se corta, se puede repetir: cada paso sale de la lista cuando termina.
+
+        Que un archivo no se pueda reponer no impide reponer los demás. La carpeta o el registro de una skill sí
+        detiene lo que falta de ella y los archivos compartidos: sin su registro pasaría por propia, y ningún
+        comando la tocaría.
+        """
+        while self.undo:
+            path, changed, back, skill, chained = self.undo[-1]
+            if not (skill in self.stuck if skill else self.stuck):
+                with contextlib.suppress(OSError, Stop):
+                    back()
+            try:
+                pending = changed()
+            except (OSError, Stop):
+                pending = True
+            if pending:
+                self.lost.append(path)
+                self.stuck.update([skill] if chained else [])
+            self.undo.pop()
+
+    def text(self, path, text, skill=None):
         before = read_text(path, "surrogateescape")
         if text == before:
             return
         mode = 0o644 if before is None else stat.S_IMODE(path.stat().st_mode)
 
+        def changed():
+            return read_text(path, "surrogateescape") != before
+
         def back():
-            if read_text(path, "surrogateescape") != before:  # si no alcanzó a cambiar, no hay nada que reponer
+            if changed():  # si no alcanzó a cambiar, no hay nada que reponer
                 write_text(path, before, mode)
-        self.undo.append((path, back))
+        self.undo.append((path, changed, back, skill, False))
         write_text(path, text)
 
-    def move(self, source, target):
+    def swap(self, path, copy, text, skill):
+        """Como `text`, para uno que no se puede leer. `copy` es otro nombre del mismo archivo: es el que vuelve."""
+        os.link(path, copy, follow_symlinks=False)
+        before = path.lstat()
+
+        def changed():
+            return not (os.path.lexists(path) and os.path.samestat(path.lstat(), before))
+
         def back():
-            if os.path.lexists(target) and not os.path.lexists(source):
+            if changed():
+                os.replace(copy, path)
+        self.undo.append((path, changed, back, skill, False))
+        write_text(path, text)
+
+    def move(self, source, target, skill, chained=True):
+        def changed():
+            return os.path.lexists(target) and not os.path.lexists(source)
+
+        def back():
+            if changed():
                 os.replace(target, source)
-        self.undo.append((source, back))
+        path = folder_of(source.name) if in_state(".work") in source.parents else source
+        self.undo.append((path, changed, back, skill, chained))
         os.replace(source, target)
 
 
@@ -904,6 +964,7 @@ def apply_changes(skills, before, selection, seen):
     cada carpeta al armar el plan: si cambiaron, no se tocan. Si algo falla, todo vuelve a como estaba.
     """
     ignore, chosen = in_claude("skills", ".gitignore"), in_state("selection.json")
+    reject_links(in_claude("skills"), in_state("installed"), in_state(".work", "previous"))  # pudo cambiar al preguntar
     if read_selection() != before:
         raise Stop("selection.json cambió mientras se preparaba el cambio. No se tocó: repite el comando.")
 
@@ -927,28 +988,35 @@ def apply_changes(skills, before, selection, seen):
             change.text(ignore, ignore_text(read_text(ignore), ignored() | set(skills)))
             for name, files in skills.items():
                 if files is not None:
+                    record, aside, text = record_of(name), old / f"{name}.manifest", manifest(digests(files))
                     try:
-                        read_text(record_of(name))
-                    except (Stop, OSError):  # no se puede leer: se aparta entero
-                        change.move(record_of(name), old / f"{name}.manifest")
-                    change.text(record_of(name), manifest(digests(files)))
+                        read_text(record)
+                    except (Stop, OSError):  # dañado, enorme, sin permiso, un enlace o una carpeta
+                        if record.is_dir():
+                            change.move(record, aside, name)
+                        else:
+                            change.swap(record, aside, text, name)
+                    change.text(record, text, name)
                 if os.path.lexists(folder_of(name)):
-                    change.move(folder_of(name), previous / name)
+                    # Si no vuelve, queda en previous y la repone la próxima ejecución, que exige su registro.
+                    change.move(folder_of(name), previous / name, name, chained=False)
                 if content_of(previous / name) != seen[name]:
                     raise Stop(f".claude/skills/{name} cambió mientras se preparaba el cambio. "
                                "No se tocó: repite el comando.")
                 if files is not None:
-                    change.move(new / name, folder_of(name))
+                    change.move(new / name, folder_of(name), name)
             content = {"schema": SCHEMA, "skills": dict(sorted(selection.items()))}
             change.text(chosen, json.dumps(content, indent=2) + "\n" if selection else None)
             # Lo que sale de previous ya no se repone: se borra con la carpeta temporal.
             for name, files in skills.items():
                 if os.path.lexists(previous / name):
-                    change.move(previous / name, old / name)
+                    change.move(previous / name, old / name, name)
             for record in sorted(in_state("installed").glob("*.manifest")):
                 # También si alguien borró la carpeta: una propia que la reemplace no debe pasar por instalada.
-                if NAME.fullmatch(record.stem) and not os.path.lexists(folder_of(record.stem)):
-                    change.move(record, old / record.name)
+                # Si su copia quedó en previous, la próxima ejecución la repone y necesita el registro.
+                if NAME.fullmatch(record.stem) and not any(
+                        os.path.lexists(place) for place in (folder_of(record.stem), previous / record.stem)):
+                    change.move(record, old / record.name, record.stem, chained=record.stem in skills)
             change.text(ignore, ignore_text(read_text(ignore), ignored()))
         with contextlib.suppress(OSError):
             previous.rmdir()
@@ -1265,7 +1333,7 @@ def install(options):
             print(f"Se omite en esta máquina: {', '.join(sorted(omitted))}. "
                   "Para instalar igual, agrega --include-duplicates.")
 
-        plan = [item for item in plan if item[0]["name"] not in omitted or item[0]["name"] not in selection]
+        plan, gone = [item for item in plan if item[0]["name"] not in omitted or item[0]["name"] not in selection], {}
         if any(not ready and skill["name"] not in omitted for skill, _, _, ready in plan):
             gone, offered = compare_with_base(catalog, selection, options.source), []
             for item in plan:
@@ -1288,9 +1356,16 @@ def install(options):
             if found:
                 print(f"  Reemplaza a {found['label']}, que está intacta.")
             print("\n".join(f"  {line}" for line in card(catalog, skill, version)))
-            missing = [related for related in skill["related"] if related not in chosen]
-            if missing:
-                print(f"  Falta en tu selección: {', '.join(missing)}. Para sumarla: install {' '.join(missing)}")
+            missing, offer = [related for related in skill["related"] if related not in chosen], []
+            for related in missing:
+                with contextlib.suppress(Stop):
+                    if (related, version_to_install(skills[related], None)["commit"]) not in gone:
+                        offer.append(related)
+            if offer:
+                print(f"  Falta en tu selección: {', '.join(offer)}. Para sumarla: install {' '.join(offer)}")
+            if len(offer) < len(missing):
+                print(f"  Falta en tu selección: {', '.join(name for name in missing if name not in offer)}. "
+                      "Hoy no se puede instalar: está retirada o excluida.")
         if not confirmed(options):
             return worst([*codes, 3])
 
@@ -1786,7 +1861,10 @@ def add_source(command, help):
 
 def check_output(folder):
     """Claude Code podría cargar lo que quede en el proyecto o en su configuración sin revisar."""
-    folder = Path(folder).expanduser().resolve()
+    folder = os.path.expanduser(folder)
+    if folder.startswith("~"):
+        raise Stop(f"--output nombra a un usuario que no existe: {shown(folder)}. Si es una carpeta, escribe ./ antes.")
+    folder = Path(folder).resolve()
     # samefile y no el texto: macOS abre la misma carpeta escrita con otras mayúsculas.
     inside = any(parent.exists() and parent.samefile(ROOT) for parent in (folder, *folder.parents))
     if inside or any(part.casefold().startswith(".claude") for part in folder.parts):
@@ -1869,7 +1947,7 @@ def validate(options):
             known = not list(check_shape(catalog.get("source"), CATALOG["source"], "source"))
             place = f", en {base_link(catalog, 'reviews', 'tree')}" if known else ""
             print(f"Sin comprobar: {len(absent)} análisis{place}")
-    print(f"No conforme: {len(problems)} incumplimientos" if problems
+    print(f"No conforme: {counted(problems)}" if problems
           else f"Conforme: {len(catalog['skills'])} skills")
     return 1 if problems else 0
 
@@ -1925,7 +2003,8 @@ def build_parser():
     command.add_argument("commit", type=checked(COMMIT, "debe ser un commit de 40 caracteres"))
     command.add_argument("--path", default="", metavar="CARPETA", help="carpeta de la skill en el repositorio")
     command.add_argument("--license", metavar="ARCHIVO", help="licencia de la raíz, si la carpeta no la trae")
-    command.add_argument("--output", metavar="CARPETA", help="deja el contenido en una carpeta vacía")
+    command.add_argument("--output", metavar="CARPETA", help="deja el contenido en una carpeta vacía",
+                         type=checked(re.compile(r"(?s).+"), "está vacío: indica una carpeta"))
     command.set_defaults(run=measure)
 
     command = commands.add_parser("validate", allow_abbrev=False,
@@ -1939,13 +2018,17 @@ def main(arguments=None):
     options = parser.parse_args(arguments)
     if getattr(options, "all", False) and options.skills:
         parser.error("--all no se combina con nombres de skills")
+    Changes.kept = Changes.told = False
     try:
         return options.run(options)
     except Stop as stop:
         print(stop)
         return stop.code
-    except KeyboardInterrupt:
-        print("Interrumpido. Lo que estaba a medias quedó como antes.")
+    except KeyboardInterrupt as stop:
+        undone = "" if Changes.told else "Lo que estaba a medias quedó como antes."
+        print(f"Interrumpido. {str(stop) or undone}".rstrip())
+        if Changes.kept:
+            print("Lo que ya había terminado sigue hecho. Si falta algo, repite el comando.")
     except OSError as error:
         print(f"No se pudo completar: {error}")
     return 2

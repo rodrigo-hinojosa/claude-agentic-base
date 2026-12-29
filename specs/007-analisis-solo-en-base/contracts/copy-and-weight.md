@@ -20,13 +20,11 @@ Toda ruta nueva que se documente cumple lo mismo.
 Cumple FR-022.
 
 ```bash
-BASE=~/ruta/a/claude-agentic-base
-
-git status --short
 git fetch "$BASE" main
 git diff ddf08c5 FETCH_HEAD -- .claude/scripts/third-party-skills.py | git apply --3way
 ```
 
+- Antes, el README pide crear una rama, correr `git status --short` y definir `BASE`. Cada cosa va en su propio bloque: dentro de este, la ruta de ejemplo reemplazaba una `BASE` ya definida.
 - `git status` muestra si hay cambios pendientes, y actualiza el índice: en una carpeta copiada o restaurada, `git apply` falla sin eso.
 - Sirve para un proyecto creado con `ddf08c5`, `de3950b` o `a7313c4`.
 - Conserva lo que el proyecto haya cambiado en el script. Si chocan, `git apply` termina con código 1 y deja las marcas.

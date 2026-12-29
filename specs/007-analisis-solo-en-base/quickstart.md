@@ -21,7 +21,7 @@ python3 -m unittest discover -s .claude/third-party-skills/tests
 | Verificación | Esperado | Cubre |
 | --- | --- | --- |
 | Suite completa en la base | Sin fallas | SC-009, SC-010 |
-| `git diff a7313c4 -- .claude/third-party-skills/tests/test_third_party_skills.py` | En las pruebas de la 006 solo cambian la preparación común y `test_warns_about_what_would_be_lost` | SC-010 |
+| `git diff a7313c4 -- .claude/third-party-skills/tests/test_third_party_skills.py` | En las pruebas de la 006 solo cambian la preparación común, `test_warns_about_what_would_be_lost` y `test_each_rule`, que suma dos casos | SC-010 |
 
 ## 2. Partir un proyecto
 

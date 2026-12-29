@@ -128,8 +128,8 @@
 - [X] T032 Revisar los cambios de `.claude/scripts/third-party-skills.py` con un agente independiente de solo lectura, enfocado en saltarse la comparación, borrar un archivo ajeno, rutas hostiles en el catálogo recibido, enlaces simbólicos en `reviews`, e interrupciones a mitad de camino. Cada defecto confirmado se corrige con su prueba
 - [X] T033 Correr las secciones 1 a 6 de `specs/007-analisis-solo-en-base/quickstart.md` sobre el estado final, salvo la fila que sigue una persona. Incluye la lista de pruebas de la 006 que cambiaron (SC-010), el tiempo de la comparación en tres corridas, los artefactos de la 006 sin cambios (FR-028) y la búsqueda de datos locales. Corregir toda desviación
 - [X] T034 Completar `specs/007-analisis-solo-en-base/evidence.md` con el resultado por criterio, SC-001 a SC-012, y dejar `Pendiente` lo no corrido. Actualizar la memoria de continuidad y commitear con `docs: evidencia de validación de los análisis solo en la base`
-- [ ] T035 **(dueño)** Seguir sin ayuda la sección de `README.md` que trae el script nuevo, en un proyecto de prueba de `a7313c4` y con el clon de T029 como `BASE`, que prepara el agente. Llega a 0 análisis sin preguntar nada. Registrar el resultado en `specs/007-analisis-solo-en-base/evidence.md` y corregir lo que haya tenido que adivinar
-- [ ] T036 **(dueño)** Pedir confirmación para subir la rama `007-analisis-solo-en-base` y abrir el pull request, con `specs/007-analisis-solo-en-base/evidence.md` como respaldo. El merge es otra confirmación
+- [X] T035 **(dueño)** Seguir sin ayuda la sección de `README.md` que trae el script nuevo, en un proyecto de prueba de `a7313c4` y con el clon de T029 como `BASE`, que prepara el agente. Llega a 0 análisis sin preguntar nada. Registrar el resultado en `specs/007-analisis-solo-en-base/evidence.md` y corregir lo que haya tenido que adivinar
+- [X] T036 **(dueño)** Pedir confirmación para subir la rama `007-analisis-solo-en-base` y abrir el pull request, con `specs/007-analisis-solo-en-base/evidence.md` como respaldo. El merge es otra confirmación
 
 ---
 
@@ -191,6 +191,6 @@ Setup -> Foundational -> US3 -> US2 -> US1 -> US4 -> US5 -> Polish
 ## Notes
 
 - Total: 36 tareas. Setup 2, Foundational 4, US3 4, US2 9, US1 6, US4 4, US5 2, Polish 5.
-- Dos tareas requieren al dueño: T035 y T036.
+- Dos tareas requieren al dueño: T035 y T036. El 29-12-2026 autorizó por escrito que el agente las hiciera por él, solo en esa corrida. Ninguna persona completó el recorrido de T035: el detalle está en `evidence.md`.
 - Ninguna tarea cambia el catálogo, los análisis, `settings.json`, las reglas ni los artefactos de la 006.
 - Después del merge falta repetir la primera fila de `quickstart.md` §3 contra la base publicada. T034 la deja `Pendiente` en la evidencia.

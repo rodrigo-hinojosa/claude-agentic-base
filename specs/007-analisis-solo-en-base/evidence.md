@@ -182,17 +182,86 @@ Se corrió el 29-12-2026 sobre el script ya corregido, contra la base publicada 
 | 6. Tiempo hasta mostrar el plan, tres corridas | 2,2, 3,0 y 2,5 segundos contra la base publicada, y 0,1 contra un clon | Conforme |
 | 6. Artefactos de la 006, configuración, reglas, catálogo y análisis (FR-028) | Sin cambios desde `a7313c4` | Conforme |
 | 6. Rutas locales y datos personales en los archivos cambiados | 0 | Conforme |
-| 6. Una persona sigue el bloque del README (T035) | | Pendiente |
+| 6. Una persona sigue el bloque del README (T035) | Ninguna persona lo completó. Lo siguieron agentes, con autorización del dueño: ver la corrida del 29-12-2026 | Hecho por agentes |
 
 El README suma "Antes de publicar un cambio en la base", con el comando de las pruebas: no estaba escrito en ninguna parte y no hay integración continua que las corra.
 
 Al ensayar T035 en una carpeta copiada, el bloque del README terminó con `does not match index` y no aplicó nada: al copiarla, el índice de Git queda desactualizado. Correr antes `git status` lo resuelve, y además muestra si hay cambios pendientes. Se agregó a los tres bloques del README que traen cambios de la base, y se repitieron las secciones 2 y 5.
 
+## Cierre: corrida del 29-12-2026 sin detenerse entre etapas
+
+El dueño autorizó por escrito hacer T035 y T036 seguidas, sin detenerse entre etapas. Es una excepción a "Ejecución manual de cada fase" de la regla 05 y vale solo para esta corrida: no cambia la regla ni alcanza a otras features. También autorizó subir la rama y abrir el pull request si pasaban todas las pruebas y no quedaba ningún defecto confirmado sin corregir. El merge sigue siendo otra confirmación.
+
+### El bloque del README, seguido por agentes (T035)
+
+**Ninguna persona completó este recorrido.** El dueño lo intentó dos veces y no llegó a seguir la sección, así que autorizó que lo hiciera un agente en su lugar. Cada ronda usó un agente nuevo, sin contexto: solo recibió esa sección del README, un clon del proyecto de prueba y la ruta de la base. Llegaron hasta el plan de `refresh`, sin aplicarlo.
+
+| Ronda | Texto | Observado | Lo que tuvo que adivinar |
+| --- | --- | --- | --- |
+| 1 | El anterior | Llegó al plan, con los 11 análisis | Nueve cosas, entre ellas: cómo confirmar, cómo actualizar el clon, el nombre de la rama, qué hacer con la ruta de ejemplo de `BASE`, cómo resolver un conflicto y con qué comando hacer el commit |
+| 2 | Reescrito en cinco pasos | Llegó al plan, con los 11 análisis | Nada |
+| 3 | El mismo, con otro agente | Llegó al plan, con los 11 análisis | Nada |
+
+Después de la ronda 3 cambiaron tres frases y el orden de dos comandos del paso 1. Lo que un agente no adivina, una persona podría dudarlo: esta prueba no lo descarta.
+
+En los cuatro bloques del README, `BASE` quedó separada del resto. Antes, pegar el bloque completo pisaba una ruta ya definida con la de ejemplo.
+
+| Prueba | Esperado | Observado | Resultado |
+| --- | --- | --- | --- |
+| Seguir la sección completa, con `refresh` confirmado y el commit, en el proyecto de prueba | 0 análisis | De 11 a 0. El commit tiene solo el script y los 11 análisis borrados. Al repetir `refresh`, el catálogo ya está al día, y `validate` da conforme | Conforme |
+
+Ese recorrido completo lo hizo el agente que implementa, no uno sin contexto. El proyecto y el clon de la base se crearon de nuevo ese día, porque un reinicio del equipo borró los anteriores antes de terminar.
+
+### Segunda revisión independiente
+
+Otro agente de solo lectura revisó los cambios desde `48521a7`, incluido ese commit. No encontró defectos altos ni medios. Los dos marcados como nuevos los introdujo `48521a7`. Después revisó dos veces las correcciones y encontró siete defectos más, también bajos: cinco en la segunda pasada y dos en la tercera. Los dos últimos los corrigió y comprobó el agente que implementa, con las herramientas del revisor, sin una cuarta pasada. Cada corrección del script tiene una prueba que antes fallaba.
+
+| Hallazgo, todos de gravedad baja | Origen | Resultado |
+| --- | --- | --- |
+| Si una carpeta de skill no se podía reponer, quedaba sin registro, y el mensaje nombraba una ruta temporal | Nuevo | Corregido: queda una versión completa con su registro |
+| Si `tests/` existía y no se podía leer, la base pasaba por un proyecto | Nuevo | Corregido: código 2 |
+| Un Ctrl-C mientras deshacía cortaba la reposición, y el mensaje decía lo contrario | Anterior | Corregido |
+| Un archivo de solo lectura que no se podía reponer arrastraba a los demás | Anterior | Corregido |
+| El plan aconsejaba instalar una skill retirada en la base | Anterior | Corregido |
+| Si `.claude/skills` se cambiaba por un enlace mientras preguntaba, `install`, `update` y `remove` lo seguían | Anterior | Corregido: se revisa otra vez después de confirmar |
+| `measure --output` con un usuario que no existe terminaba en un error de Python | Anterior | Corregido: código 2 |
+| La copia que guarda `previous` se perdía si el comando seguía con otra skill | Anterior | Corregido |
+| `validate` decía "1 incumplimientos" | Anterior | Corregido |
+| Segunda pasada: si el registro de una skill no volvía, tampoco volvían las demás | De la primera corrección | Corregido: solo se detiene lo de esa skill y la selección |
+| Segunda pasada: el plan decía que una skill sin versión vigente no se podía instalar, y sí se puede | De la primera corrección | Corregido |
+| Segunda pasada: con un registro dañado, una sola falla dejaba la skill como si fuera propia | Anterior | Corregido: se reemplaza en su lugar |
+| Segunda pasada: una interrupción con el cambio ya hecho decía que todo quedó como antes | Anterior | Corregido: el mensaje dice que lo terminado sigue hecho |
+| Segunda pasada: `measure --output=` vacío se ignoraba sin aviso | Anterior | Corregido: código 2 |
+| Tercera pasada: una interrupción que llegaba mientras limpiaba decía que todo quedó como antes, justo después de nombrar lo que no volvió | Anterior | Corregido |
+| Tercera pasada: con un registro enorme o sin permiso de lectura, y una carpeta que no admite archivos nuevos, la skill quedaba sin registro | Anterior | Corregido: el anterior se conserva hasta que el nuevo está en su lugar |
+| Nueve errores provocados que las pruebas no detectaban | Pruebas | Ocho cubiertos. El noveno, aceptar `..` en una de las expresiones, casi no cambia el resultado |
+| El quickstart no nombraba `test_each_rule` entre las pruebas de la 006 que cambiaron | Documentos | Corregido |
+
+### Repetición con los archivos finales
+
+| Prueba | Observado | Resultado |
+| --- | --- | --- |
+| Suite completa | 221 de 221 | Conforme |
+| 41 errores provocados en las líneas nuevas | Los 41 se detectan | Conforme |
+| Fallas al azar en cada escritura, movimiento y borrado | 4.165 corridas y 0 problemas | Conforme |
+| Dos fallas por corrida al instalar, actualizar y quitar, en todas las combinaciones | 228 corridas y 0 problemas. Con el script anterior, 93 | Conforme |
+| 15 señales reales mientras deshacía (INT, TERM y HUP) | Todo vuelve a como estaba | Conforme |
+| Señales reales en cualquier momento | 857 corridas, 667 interrumpidas, y 0 problemas | Conforme |
+| Quickstart 2 | 0 análisis, 0 pruebas, catálogo idéntico y 11 de 11 enlaces. Agrega 137.323 bytes, 61.148 menos que los 198.471 | Conforme |
+| Quickstart 3 | Las diez filas dan lo esperado | Conforme |
+| Quickstart 4 | 55 de 55 alteraciones detectadas, y también borrar todos los análisis o la carpeta | Conforme |
+| Quickstart 5 | Igual que en la historia 4, en las tres versiones y en las dos fusiones | Conforme |
+| Quickstart 6, tiempo hasta el plan, tres corridas | 2,5, 2,6 y 2,6 segundos contra la base publicada, y 0,4 contra un clon | Conforme |
+| Peso: tope justo, 1 byte sobre él y un análisis en la copia | Pasa, falla y falla | Conforme |
+| Archivos bloqueados de verdad, en un proyecto y en la base | Código 2 y 0 archivos distintos | Conforme |
+
+La copia pesa 4.353 bytes más que en el recorrido final, por las correcciones del script. Quedan 62.677 hasta el tope. El ahorro supera por 1.148 bytes los 60 KB que pide SC-001.
+
 ## Resultado por criterio (T034)
 
 | Criterio | Resultado | Dónde |
 | --- | --- | --- |
-| SC-001 | Conforme: 0 análisis, 132,9 KB agregados, 65,5 menos | Recorrido final, 2 |
+| SC-001 | Conforme: 0 análisis, 137,3 KB agregados, 61,1 menos | Repetición con los archivos finales |
 | SC-002 | Conforme: 4,5 KB la que más agrega | Recorrido final, 2 |
 | SC-003 | Conforme: 100 % | Historia 3 |
 | SC-004 | Conforme | Recorrido final, 2 |
